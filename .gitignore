@@ -1,0 +1,6 @@
+# Per-machine Claude Code settings (permissions, personal notification hooks) —
+# never commit: it tends to accumulate machine paths and credentials.
+.claude/settings.local.json
+
+# Transient /xrun pipeline state written by .claude/hooks/*.js
+.claude/.xrun-state.json

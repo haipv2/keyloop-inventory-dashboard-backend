@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node .claude/hooks/*)"
+    ]
+  },
+  "hooks": {
+    "SubagentStop": [
+      {
+        "matcher": "reactnt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/xrun-subagent-stop.js reactnt"
+          }
+        ]
+      },
+      {
+        "matcher": "php",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/xrun-subagent-stop.js php"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/xrun-stop.js"
+          }
+        ]
+      }
+    ]
+  }
+}
