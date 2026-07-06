@@ -1,9 +1,10 @@
 # /xinit — Extended project init (analyze → sync CLAUDE.md/.env → generate RUN.md)
 
-Like the built-in `/init`, but for this repo's template-based CLAUDE.md setup: it also keeps `.env` (frontend/
-backend paths + stacks) in sync with reality, reviews/updates the existing `CLAUDE.md` instead of just writing
-a fresh one, and produces a `RUN.md` with the concrete, stack-specific commands to run the project — so
-`CLAUDE.md` can stay generic (per its own instructions) while `RUN.md` holds the copy-pasteable specifics.
+Like the built-in `/init`, but for this repo's template-based CLAUDE.md setup: it also keeps `.claude/.env`
+(frontend/backend paths + stacks) in sync with reality, reviews/updates the existing `CLAUDE.md` instead of
+just writing a fresh one, and produces a `RUN.md` with the concrete, stack-specific commands to run the
+project — so `CLAUDE.md` can stay generic (per its own instructions) while `RUN.md` holds the copy-pasteable
+specifics.
 
 Optional focus for this run: **$ARGUMENTS** (e.g. "only re-check the backend", "we just added a Go service").
 If empty, do a full analysis.
@@ -12,7 +13,7 @@ If empty, do a full analysis.
 
 ### Step 1 — Analyze the actual codebase
 
-Do not trust `.env` or `CLAUDE.md` as ground truth yet — verify against the real repo:
+Do not trust `.claude/.env` or `CLAUDE.md` as ground truth yet — verify against the real repo:
 
 1. List the top-level directories. Identify which ones are the frontend and backend (or note if this is a
    single-project repo, or has more than two significant code directories — flag that instead of forcing it
@@ -27,12 +28,12 @@ Do not trust `.env` or `CLAUDE.md` as ground truth yet — verify against the re
 4. For large or unfamiliar codebases, delegate this exploration to the `Explore` agent rather than reading
    everything yourself — ask it to report structure, manifests, and scripts per directory.
 
-### Step 2 — Sync `.env`
+### Step 2 — Sync `.claude/.env`
 
-Compare findings against the current `.env` (`FRONTEND_PATH`, `FRONTEND_STACK`, `BACKEND_PATH`,
+Compare findings against the current `.claude/.env` (`FRONTEND_PATH`, `FRONTEND_STACK`, `BACKEND_PATH`,
 `BACKEND_STACK`). Update any value that's stale, wrong, or was a placeholder and is now real. If the repo
 layout doesn't fit the frontend/backend shape at all, say so explicitly rather than forcing values in — ask
-the user how they'd like `.env` structured instead of guessing.
+the user how they'd like `.claude/.env` structured instead of guessing.
 
 Then sync the agent selection (`FRONTEND_AGENT` / `BACKEND_AGENT`): list the agents available in
 `.claude/agents/` and map each detected stack to the matching catalog agent (e.g. React Native → `reactnt`,
@@ -52,10 +53,10 @@ belongs in `RUN.md`, Step 4). Concretely:
   generic sections (`Commands`, `Path Aliases`, `Architecture`, `Linting`) — keep additions as generic
   guidance/pointers, not hardcoded specifics.
 - If `CLAUDE.md` doesn't exist yet, create it using this repo's own `CLAUDE.md` as the template: a
-  `## Project Overview` section that `@`-imports `PROJECT.md` (write `PROJECT.md` from the README/package
-  description if it doesn't exist yet), a `## Project Configuration` section that `@`-imports `.env`, plus
-  generic `Repository Layout`, `Commands`, `Path Aliases`, `Architecture`, and `Linting` sections matching
-  the structure already established here.
+  `## Project Overview` section that `@`-imports `.claude/PROJECT.md` (write `.claude/PROJECT.md` from the
+  README/package description if it doesn't exist yet), a `## Project Configuration` section that `@`-imports
+  `.claude/.env`, plus generic `Repository Layout`, `Commands`, `Path Aliases`, `Architecture`, and `Linting`
+  sections matching the structure already established here.
 - Do not remove or contradict the "this file works unchanged across projects" framing — that's intentional.
 
 ### Step 4 — Generate/refresh `RUN.md`
@@ -91,7 +92,7 @@ placeholder/not yet implemented — say so instead of inventing commands.
 ### Step 5 — Report to the user
 
 Summarize, concisely:
-- What `.env` values changed (before → after), if any.
+- What `.claude/.env` values changed (before → after), if any.
 - What in `CLAUDE.md` was fixed or added, and why (tie each change to a concrete finding from Step 1).
 - Confirmation that `RUN.md` was created/updated, with the list of commands it now documents per project.
 - Anything you flagged instead of guessing (ambiguous layout, missing manifest, unclear stack).

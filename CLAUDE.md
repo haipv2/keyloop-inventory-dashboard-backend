@@ -4,18 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-@PROJECT.md
+@.claude/PROJECT.md
 
-> The mission/domain description above lives in [PROJECT.md](PROJECT.md), kept separate from the rest of this
-> file on purpose: when reusing this CLAUDE.md as a template for another project, swap out `PROJECT.md` only —
-> everything else below stays as generic, stack-agnostic structure.
+> The mission/domain description above lives in [PROJECT.md](.claude/PROJECT.md), kept separate from the rest
+> of this file on purpose: when reusing this CLAUDE.md as a template for another project, swap out
+> `.claude/PROJECT.md` only — everything else below stays as generic, stack-agnostic structure. It lives under
+> `.claude/` (rather than the repo root) so it doesn't collide with a target project's own root-level files.
 
 ## Project Configuration
 
-@.env
+@.claude/.env
 
-> Folder paths, tech stacks, and agent assignments are declared in [.env](.env) instead of being hardcoded
-> here, so this file works unchanged across projects with different languages/stacks. Read `.env` before
+> Folder paths, tech stacks, and agent assignments are declared in [.env](.claude/.env) instead of being
+> hardcoded here, so this file works unchanged across projects with different languages/stacks. It lives
+> under `.claude/` to avoid colliding with a target project's own root `.env`. Read `.claude/.env` before
 > doing any work to resolve:
 >
 > - `PROJECT_NAME`
@@ -24,11 +26,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 > - `FRONTEND_AGENT` / `BACKEND_AGENT` — which agent from the `.claude/agents/` catalog implements each
 >   side (empty = not implemented, or no catalog agent for that stack yet)
 >
-> When reusing this template for a new project, only `.env` and `PROJECT.md` need to change.
+> When reusing this template for a new project, only `.claude/.env` and `.claude/PROJECT.md` need to change.
 
 ## Repository Layout
 
-This monorepo root contains two directories, as declared in `.env`:
+This monorepo root contains two directories, as declared in `.claude/.env`:
 
 - `$FRONTEND_PATH` — frontend (stack: `$FRONTEND_STACK`)
 - `$BACKEND_PATH` — backend (stack: `$BACKEND_STACK`)

@@ -1,7 +1,7 @@
 # /xrun — BA → Design → Implement → Review pipeline
 
 Orchestrates a multi-agent workflow: **ba** (analysis) → **uimbx** (design, frontend tasks only) →
-**implementation agent(s)** (resolved from `.env`) → **reviewer** (code review), with a mandatory
+**implementation agent(s)** (resolved from `.claude/.env`) → **reviewer** (code review), with a mandatory
 fix/re-review loop. A project hook counts every invocation of the primary implementer agent and will
 **block this flow from finishing until it has run at least twice** (initial implementation + at least one
 revision), so do not try to shortcut the loop.
@@ -15,11 +15,11 @@ to enforce and will misbehave.
 
 ### Step 0 — Resolve agents and arm the completion hook
 
-1. Read `.env` and resolve `FRONTEND_AGENT` and `BACKEND_AGENT` (plus `FRONTEND_PATH`/`BACKEND_PATH`).
+1. Read `.claude/.env` and resolve `FRONTEND_AGENT` and `BACKEND_AGENT` (plus `FRONTEND_PATH`/`BACKEND_PATH`).
 2. Classify the task: **frontend**, **backend**, or **full-stack** (touches both sides).
 3. Pick the **primary implementer**: the frontend agent for frontend/full-stack tasks, otherwise the
    backend agent.
-4. If the needed side's agent is **empty/undeclared** in `.env` (no catalog agent for that stack yet), do
+4. If the needed side's agent is **empty/undeclared** in `.claude/.env` (no catalog agent for that stack yet), do
    **not** arm the hook — skip to the pipeline below and perform that side's implementation yourself (main
    assistant), still going through ba, design (if frontend UI is involved), and at least one full
    reviewer → fix → re-review round.
@@ -44,7 +44,7 @@ Spawn the `ba` agent with this exact prompt:
 > Read the actual current state of the backend (`$BACKEND_PATH/`) and frontend (`$FRONTEND_PATH/`) per your
 > agent instructions — do not assume from CLAUDE.md alone. Produce a complete **Requirement Analysis**
 > following your standard output format, including the Handoff notes for `uimbx` and the implementation
-> agent(s) declared in `.env`.
+> agent(s) declared in `.claude/.env`.
 
 Collect the full Requirement Analysis from ba's output.
 
@@ -73,7 +73,7 @@ Collect the full Design Brief from uimbx's output.
 ### Step 3 — Implement, round 1
 
 **Backend first for full-stack tasks**: if the task needs backend work, spawn the backend agent
-(`BACKEND_AGENT` from `.env`) with ba's Requirement Analysis and its backend handoff note, and instruct it
+(`BACKEND_AGENT` from `.claude/.env`) with ba's Requirement Analysis and its backend handoff note, and instruct it
 to follow its own agent workflow (read first, implement, run tests, report the exact file list and whether
 the frontend needs matching changes).
 

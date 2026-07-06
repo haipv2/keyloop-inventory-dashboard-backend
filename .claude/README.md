@@ -3,6 +3,9 @@
 This repo is a generic Claude Code configuration template, reusable across projects with different stacks.
 Follow the 3 steps below, in order, before assigning work to the AI.
 
+> This README, `.env`, and `PROJECT.md` live under `.claude/` (instead of the repo root) so they don't
+> collide with a target project's own root-level `README.md`/`.env` when this template is dropped into it.
+
 ## 1. Configure the `.env` file
 
 Open [.env](.env) and declare the correct layout, tech stack, and agents for the project:

@@ -10,7 +10,7 @@ Given the user's request: **$ARGUMENTS**
 
 Spawn the `devops` agent with this prompt:
 
-> You are devops, the senior DevOps engineer for the $PROJECT_NAME monorepo (`$BACKEND_PATH` backend + `$FRONTEND_PATH` frontend, per `.env`).
+> You are devops, the senior DevOps engineer for the $PROJECT_NAME monorepo (`$BACKEND_PATH` backend + `$FRONTEND_PATH` frontend, per `.claude/.env`).
 >
 > Task requested by the user:
 > ---
