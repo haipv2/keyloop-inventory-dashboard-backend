@@ -13,3 +13,4 @@ medical emergencies and local incidents through crowd-sourced data:
 Keep this mission in mind for code and design decisions: features should prioritize speed of finding/reporting
 AEDs, reliability of incident notifications, and clarity in emergency situations (e.g. legible UI, low-friction
 flows, offline/poor-connectivity tolerance where relevant).
+

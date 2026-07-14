@@ -30,13 +30,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository Layout
 
-This monorepo root contains two directories, as declared in `.claude/.env`:
+As declared in `.claude/.env`:
 
-- `$FRONTEND_PATH` — frontend (stack: `$FRONTEND_STACK`)
-- `$BACKEND_PATH` — backend (stack: `$BACKEND_STACK`)
+- `$FRONTEND_PATH` — frontend (stack: `$FRONTEND_STACK`). May be `.` when this repo's own root is the
+  frontend, or a subfolder/sibling path when the frontend lives elsewhere relative to `.claude/`.
+- `$BACKEND_PATH` — backend (stack: `$BACKEND_STACK`) — **read-only, reference only**. May be a sibling
+  directory outside this repo (e.g. `../other-repo`) when the backend is a separate checkout.
 
 If a declared path doesn't exist, is empty, or its stack is marked as a placeholder, treat that side as
 not-yet-implemented — don't assume structure or conventions for it.
+
+## Backend is read-only
+
+**Never create, edit, or delete any file under `$BACKEND_PATH`.** This applies to every agent (including
+`$BACKEND_AGENT`) and every task, even full-stack ones. The backend directory exists only so its code can be
+*read* — to discover real routes, models, DTOs/resources, and conventions — never to be *written to*.
+
+- If a requirement needs a new or changed API endpoint that doesn't exist yet, do not implement it. Instead,
+  assume the endpoint is already built to spec, and build the frontend against **mock data / a mocked API
+  client** (e.g. a local fixture, a mock service module, or a flag-gated stub in the existing API layer) so the
+  UI is fully demonstrable without any backend change.
+- Still read the backend to ground the mock in reality — match real field names, response shapes, and
+  conventions from neighboring endpoints/resources so the mock is a faithful stand-in and swapping in the real
+  endpoint later is a drop-in change.
+- Do not run backend install/build/test/migration commands that write to the backend project's state as part
+  of an implementation task.
+- Business/requirement analysis may still describe what the backend *would* need to do (for a human to build
+  later) — that's documentation, not a code change, and is fine.
 
 ## Commands
 

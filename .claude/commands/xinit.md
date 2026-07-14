@@ -11,6 +11,12 @@ If empty, do a full analysis.
 
 ## Workflow
 
+### Step 0 — Run the skill generator (once)
+
+Before any analysis, invoke the built-in `/run-skill-generator` command exactly once for this `/xinit` run (do
+not re-invoke it later in the workflow, even if subsequent steps touch skills). This keeps this repo's skill
+set current before `/xinit` reviews/generates anything else.
+
 ### Step 1 — Analyze the actual codebase
 
 Do not trust `.claude/.env` or `CLAUDE.md` as ground truth yet — verify against the real repo:

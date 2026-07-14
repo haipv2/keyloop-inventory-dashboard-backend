@@ -21,7 +21,9 @@ FRONTEND_AGENT=<catalog-agent-for-the-frontend-stack>
 BACKEND_AGENT=<catalog-agent-for-the-backend-stack>
 ```
 
-- `FRONTEND_PATH` / `BACKEND_PATH`: subfolder path containing the frontend/backend in the monorepo.
+- `FRONTEND_PATH` / `BACKEND_PATH`: relative path (from this repo's root, where `.claude/` lives) to the
+  frontend/backend project. Use `.` if this repo's own root is that side, a subfolder if it's nested inside,
+  or a `../sibling` path if it's a separate checkout outside this repo.
 - `FRONTEND_STACK` / `BACKEND_STACK`: description of the stack in use (framework, ORM, main libraries...).
 - `FRONTEND_AGENT` / `BACKEND_AGENT`: which agent from the catalog (see below) implements each side. Leave
   empty if that side isn't implemented, or if no catalog agent exists for the stack yet — the `/xrun`
