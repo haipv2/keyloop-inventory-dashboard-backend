@@ -1,16 +1,20 @@
 # Project Description
 
-> Swappable example — when reusing this template for another project, replace this file's content with that
-> project's mission/domain description (everything below belongs to the sample project).
+$PROJECT_NAME (brdgx) is a cross-border money exchange / payments platform. It lets customers send and
+receive FX payments, tracks orders through compliance and settlement, and pays out to receiving banks —
+operated through an internal ops portal and a customer-facing portal:
 
-$PROJECT_NAME is an international community resilience app. Its core purpose is to help people respond to
-medical emergencies and local incidents through crowd-sourced data:
+- **Customer onboarding & KYC** — customers verify their identity (including Singapore MyInfo integration)
+  before placing FX orders.
+- **FX order lifecycle** — customers create exchange orders; ops staff review, apply compliance checks, and
+  track orders through to settlement in the ops portal.
+- **Payout** — approved orders are paid out to receiving banks via payout provider integrations (e.g. OCBC).
+- **Channel integration** — connects to external payment/settlement networks (e.g. Ripple xCurrent) for
+  cross-border transfers.
+- **Reporting & analytics** — generates operational and compliance reports across orders and accounts.
+- **Scheduled processing** — background jobs handle exchange-rate updates, order receipts, compliance-document
+  processing, and notifications.
 
-- **Locate the nearest AED** — find the closest Automated External Defibrillator from the user's current location.
-- **Share an AED location** — users photograph an AED, tag its location, and submit it so others can find it in an emergency.
-- **Crowd-sourced incidents** — users get push notifications about incidents happening nearby and can coordinate/help via chat.
-
-Keep this mission in mind for code and design decisions: features should prioritize speed of finding/reporting
-AEDs, reliability of incident notifications, and clarity in emergency situations (e.g. legible UI, low-friction
-flows, offline/poor-connectivity tolerance where relevant).
-
+Keep this mission in mind for code and design decisions: features should prioritize correctness of money
+movement (orders, ledger, payouts), auditability/compliance (KYC, verification, reporting), and clarity for
+ops staff handling time-sensitive financial operations.

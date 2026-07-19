@@ -34,29 +34,40 @@ As declared in `.claude/.env`:
 
 - `$FRONTEND_PATH` — frontend (stack: `$FRONTEND_STACK`). May be `.` when this repo's own root is the
   frontend, or a subfolder/sibling path when the frontend lives elsewhere relative to `.claude/`.
-- `$BACKEND_PATH` — backend (stack: `$BACKEND_STACK`) — **read-only, reference only**. May be a sibling
-  directory outside this repo (e.g. `../other-repo`) when the backend is a separate checkout.
+- `$BACKEND_PATH` — backend (stack: `$BACKEND_STACK`). May be a sibling directory outside this repo (e.g.
+  `../other-repo`) when the backend is a separate checkout. Read-only unless a dedicated `$BACKEND_AGENT` is
+  declared and implemented for it (see below).
+
+Either path may be a **comma-separated list** of multiple directories (e.g. a microservices monorepo with
+several independently-deployable services, or more than one frontend app). Treat each entry independently —
+don't assume they share a manifest or build config just because they're listed together. A directory can also
+appear in both lists at once (e.g. a service whose backend lives at its root and whose frontend lives in a
+`webapp/` subfolder under it) — that's a combined backend+frontend project, not a conflict.
 
 If a declared path doesn't exist, is empty, or its stack is marked as a placeholder, treat that side as
 not-yet-implemented — don't assume structure or conventions for it.
 
-## Backend is read-only
+## Backend write access is gated by `$BACKEND_AGENT`
 
-**Never create, edit, or delete any file under `$BACKEND_PATH`.** This applies to every agent (including
-`$BACKEND_AGENT`) and every task, even full-stack ones. The backend directory exists only so its code can be
-*read* — to discover real routes, models, DTOs/resources, and conventions — never to be *written to*.
+Whether `$BACKEND_PATH` may be written to depends on `.claude/.env`:
 
-- If a requirement needs a new or changed API endpoint that doesn't exist yet, do not implement it. Instead,
-  assume the endpoint is already built to spec, and build the frontend against **mock data / a mocked API
-  client** (e.g. a local fixture, a mock service module, or a flag-gated stub in the existing API layer) so the
-  UI is fully demonstrable without any backend change.
-- Still read the backend to ground the mock in reality — match real field names, response shapes, and
-  conventions from neighboring endpoints/resources so the mock is a faithful stand-in and swapping in the real
-  endpoint later is a drop-in change.
-- Do not run backend install/build/test/migration commands that write to the backend project's state as part
-  of an implementation task.
-- Business/requirement analysis may still describe what the backend *would* need to do (for a human to build
-  later) — that's documentation, not a code change, and is fine.
+- **`BACKEND_AGENT` is empty** (no catalog agent for that stack yet) → **read-only, reference only.** Never
+  create, edit, or delete any file under `$BACKEND_PATH`; only read it to discover real routes, models,
+  DTOs/resources, and conventions.
+  - If a requirement needs a new or changed API endpoint that doesn't exist yet, do not implement it. Instead,
+    assume the endpoint is already built to spec, and build the frontend against **mock data / a mocked API
+    client** (e.g. a local fixture, a mock service module, or a flag-gated stub in the existing API layer) so
+    the UI is fully demonstrable without any backend change.
+  - Still read the backend to ground the mock in reality — match real field names, response shapes, and
+    conventions from neighboring endpoints/resources so the mock is a faithful stand-in and swapping in the
+    real endpoint later is a drop-in change.
+  - Do not run backend install/build/test/migration commands that write to the backend project's state.
+  - Business/requirement analysis may still describe what the backend *would* need to do (for a human to
+    build later) — that's documentation, not a code change, and is fine.
+- **`BACKEND_AGENT` is set** (e.g. `php`, `odoo`, `java`) and `$BACKEND_PATH` is implemented → that agent owns
+  the backend and implements real changes directly under `$BACKEND_PATH`, per its own agent definition in
+  `.claude/agents/`. Other agents (frontend agents, `ba`, etc.) still treat the backend as read-only reference
+  and hand off backend work to `$BACKEND_AGENT` instead of editing it themselves.
 
 ## Commands
 
