@@ -3,7 +3,7 @@
 //
 // Why a subprocess: /run-skill-generator is only exposed by the standalone Claude Code CLI, not by
 // editor-hosted sessions (e.g. the VSCode/Antigravity extension). Shelling out to the real `claude`
-// binary on PATH sidesteps that runtime gap so /xinit's Step 0 works the same everywhere. Node (not
+// binary on PATH sidesteps that runtime gap so /cinit's Step 0 works the same everywhere. Node (not
 // bash) so this also runs unmodified on Windows, matching the other scripts under .claude/hooks/.
 //
 // --permission-mode bypassPermissions: chosen deliberately so install/build commands the skill

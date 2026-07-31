@@ -11,7 +11,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/xrun-subagent-stop.js reactnt"
+            "command": "node .claude/hooks/crun-subagent-stop.js reactnt"
           }
         ]
       },
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/xrun-subagent-stop.js php"
+            "command": "node .claude/hooks/crun-subagent-stop.js php"
           }
         ]
       }
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/xrun-stop.js"
+            "command": "node .claude/hooks/crun-stop.js"
           }
         ]
       }
