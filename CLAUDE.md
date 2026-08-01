@@ -22,9 +22,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 >
 > - `PROJECT_NAME`
 > - `FRONTEND_PATH` / `FRONTEND_STACK`
+> - `MOBILE_PATH` / `MOBILE_STACK` — optional; only set when the project ships a mobile app (see the
+>   mobile-resolution rule under Repository Layout)
 > - `BACKEND_PATH` / `BACKEND_STACK`
-> - `FRONTEND_AGENT` / `BACKEND_AGENT` — which agent from the `.claude/agents/` catalog implements each
->   side (empty = not implemented, or no catalog agent for that stack yet)
+> - `FRONTEND_AGENT` / `BACKEND_AGENT` / `MOBILE_AGENT` — which agent from the `.claude/agents/` catalog
+>   implements each side (empty = not implemented, or no catalog agent for that stack yet)
 >
 > When reusing this template for a new project, only `.claude/.env` and `.claude/PROJECT.md` need to change.
 
@@ -33,16 +35,23 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 As declared in `.claude/.env`:
 
 - `$FRONTEND_PATH` — frontend (stack: `$FRONTEND_STACK`). May be `.` when this repo's own root is the
-  frontend, or a subfolder/sibling path when the frontend lives elsewhere relative to `.claude/`.
+  frontend, or a subfolder/sibling path when the frontend lives elsewhere relative to `.claude/`. The
+  frontend may itself be a **web app or a mobile app** — the stack declares which.
+- `$MOBILE_PATH` — optional mobile app (stack: `$MOBILE_STACK`), for projects that ship a mobile app
+  alongside (or instead of) a web frontend. **Mobile-resolution rule** used by all mobile-facing agents
+  (`reactnt`, `uimbx`, `mobiledeploy`): the mobile app is `$MOBILE_PATH` if set; otherwise any
+  `$FRONTEND_PATH` entry whose declared stack is a mobile stack (react native, expo, flutter, native
+  android/ios); otherwise the project has no mobile app — don't invent one.
 - `$BACKEND_PATH` — backend (stack: `$BACKEND_STACK`). May be a sibling directory outside this repo (e.g.
   `../other-repo`) when the backend is a separate checkout. Read-only unless a dedicated `$BACKEND_AGENT` is
   declared and implemented for it (see below).
 
-Either path may be a **comma-separated list** of multiple directories (e.g. a microservices monorepo with
-several independently-deployable services, or more than one frontend app). Treat each entry independently —
-don't assume they share a manifest or build config just because they're listed together. A directory can also
-appear in both lists at once (e.g. a service whose backend lives at its root and whose frontend lives in a
-`webapp/` subfolder under it) — that's a combined backend+frontend project, not a conflict.
+Any of these paths may be a **comma-separated list** of multiple directories (e.g. a microservices
+monorepo with several independently-deployable services, or more than one frontend app). Treat each entry
+independently — don't assume they share a manifest or build config just because they're listed together. A
+directory can also appear in both lists at once (e.g. a service whose backend lives at its root and whose
+frontend lives in a `webapp/` subfolder under it) — that's a combined backend+frontend project, not a
+conflict.
 
 If a declared path doesn't exist, is empty, or its stack is marked as a placeholder, treat that side as
 not-yet-implemented — don't assume structure or conventions for it.
