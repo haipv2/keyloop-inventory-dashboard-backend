@@ -1,145 +1,16 @@
 {
   "mcpServers": {
-    "filesystem": {
-      "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-filesystem",
-        "/home/haipv/01.projects/hai"
-      ]
-    },
-    "context7": {
-      "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@upstash/context7-mcp"
-      ],
-      "env": {
-        "CONTEXT7_API_KEY": "${CONTEXT7_API_KEY}"
-      }
-    },
-    "playwright": {
-      "type": "stdio",
-      "command": "npx",
-      "args": [
-        "@playwright/mcp@latest"
-      ]
-    },
-    "github": {
-      "type": "http",
-      "url": "https://api.githubcopilot.com/mcp/"
-    },
-    "gitlab": {
-      "type": "http",
-      "url": "https://gitlab.com/api/v4/mcp"
-    },
-    "docker": {
-      "type": "stdio",
+    "office-word": {
       "command": "uvx",
-      "args": [
-        "mcp-server-docker"
-      ]
+      "args": ["--from", "office-word-mcp-server", "word_mcp_server"]
     },
-    "aws-api": {
-      "type": "stdio",
+    "office-powerpoint": {
       "command": "uvx",
-      "args": [
-        "awslabs.aws-api-mcp-server@latest"
-      ],
-      "env": {
-        "AWS_PROFILE": "${AWS_PROFILE:-default}"
-      }
+      "args": ["--from", "office-powerpoint-mcp-server", "ppt_mcp_server"]
     },
-    "postgres": {
-      "type": "stdio",
+    "office-excel": {
       "command": "uvx",
-      "args": [
-        "--with",
-        "mcp[cli]<2",
-        "postgres-mcp",
-        "--access-mode=restricted"
-      ],
-      "env": {
-        "DATABASE_URI": "${DATABASE_URI}"
-      }
-    },
-    "gmail": {
-      "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@gongrzhe/server-gmail-autoauth-mcp"
-      ]
-    },
-    "android-studio": {
-      "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@jetbrains/mcp-proxy"
-      ]
-    },
-    "xcode": {
-      "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "xcodebuildmcp@latest",
-        "mcp"
-      ]
-    },
-    "firebase": {
-      "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "firebase-tools@latest",
-        "mcp"
-      ]
-    },
-    "figma": {
-      "type": "http",
-      "url": "https://mcp.figma.com/mcp"
-    },
-    "maestro": {
-      "type": "stdio",
-      "command": "maestro",
-      "args": [
-        "mcp"
-      ]
-    },
-    "excel": {
-      "type": "stdio",
-      "command": "cmd",
-      "args": [
-        "/c",
-        "npx",
-        "--yes",
-        "@negokaz/excel-mcp-server"
-      ],
-      "env": {
-        "EXCEL_MCP_PAGING_CELLS_LIMIT": "4000"
-      }
-    },
-    "word": {
-      "type": "stdio",
-      "command": "uvx",
-      "args": [
-        "--from",
-        "office-word-mcp-server",
-        "word_mcp_server"
-      ]
-    },
-    "powerpoint": {
-      "type": "stdio",
-      "command": "uvx",
-      "args": [
-        "--from",
-        "office-powerpoint-mcp-server",
-        "ppt_mcp_server"
-      ]
+      "args": ["excel-mcp-server", "stdio"]
     }
   }
 }

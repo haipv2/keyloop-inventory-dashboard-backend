@@ -2,120 +2,158 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Project Overview
+## Project overview
 
-@.claude/PROJECT.md
+Claude Code configuration template for a Vietnamese English teacher producing exam-prep content — exam
+papers (optionally with a scoring matrix/criteria section), practice sets, study roadmaps, lesson plans
+("giáo án"), graded submissions, and parent-communication drafts — for lớp 5–12 (Tiểu học cuối cấp,
+THCS/"thi vào 10", THPT/"thi tốt nghiệp THPT quốc gia") plus the university/specialized-English track.
+Ground content in the current official MOET (Bộ Giáo dục và Đào tạo) curriculum and authentic material from
+recognized sources per the table below. Question types in scope: multiple choice, text/cloze completion,
+sentence transformation, reading comprehension, synonym–antonym, and others as requested.
 
-> The mission/domain description above lives in [PROJECT.md](.claude/PROJECT.md), kept separate from the rest
-> of this file on purpose: when reusing this CLAUDE.md as a template for another project, swap out
-> `.claude/PROJECT.md` only — everything else below stays as generic, stack-agnostic structure. It lives under
-> `.claude/` (rather than the repo root) so it doesn't collide with a target project's own root-level files.
+### Grade-band curriculum & source reference
 
-## Project Configuration
+| Grade band | Approx. level | Primary curriculum reference | Primary authentic sources |
+|---|---|---|---|
+| Lớp 5–6 | pre-A1/A1 | MOET SGK Tiếng Anh 5–6 | Cambridge Young Learners: Starters, Movers, Flyers |
+| Lớp 7–9 (THCS, "thi vào 10") | A1–A2, targeting B1 | MOET SGK 7–9; **MOET "đề minh họa tuyển sinh lớp 10"** as primary structural reference when that exam is named | Cambridge KET (A2) / PET (B1) |
+| Lớp 10–12 (THPT, "thi tốt nghiệp THPT quốc gia") | A2–B1 | MOET SGK 10–12 (GDPT 2018); **MOET "đề minh họa tốt nghiệp THPT"** (40 MCQ, 50 min) as primary structural reference when that exam is named | Cambridge KET/PET, reputable EN/US press |
+| University / specialized-English track | B1–C1 | current official MOET program for the track | Cambridge English, IELTS, TOEFL Junior/ITP, reputable EN/US press (e.g. National Geographic, BBC) |
 
-@.claude/.env
+When a request names "thi vào 10" or "thi tốt nghiệp THPT quốc gia" specifically, the MOET "đề minh họa" for
+that exam overrides generic exam-body formatting for section/item count and time limit — these are
+standardized state exams with fixed structure.
 
-> Folder paths, tech stacks, and agent assignments are declared in [.env](.claude/.env) instead of being
-> hardcoded here, so this file works unchanged across projects with different languages/stacks. It lives
-> under `.claude/` to avoid colliding with a target project's own root `.env`. Read `.claude/.env` before
-> doing any work to resolve:
->
-> - `PROJECT_NAME`
-> - `FRONTEND_PATH` / `FRONTEND_STACK`
-> - `MOBILE_PATH` / `MOBILE_STACK` — optional; only set when the project ships a mobile app (see the
->   mobile-resolution rule under Repository Layout)
-> - `BACKEND_PATH` / `BACKEND_STACK`
-> - `FRONTEND_AGENT` / `BACKEND_AGENT` / `MOBILE_AGENT` — which agent from the `.claude/agents/` catalog
->   implements each side (empty = not implemented, or no catalog agent for that stack yet)
->
-> When reusing this template for a new project, only `.claude/.env` and `.claude/PROJECT.md` need to change.
+## Setup
 
-## Repository Layout
+1. Set `OUTPUT_ROOT_PATH` in `.claude/.env` to the absolute folder where finished output is written.
+2. One-time: `npm install` inside `.claude/scripts` (`docx` for rendering, `mammoth` for reading submitted
+   `.docx`, `exceljs` for the gradebook spreadsheet).
+3. Optional connectors: the Higgsfield MCP connector (audio/image generation for `maker`, the `game` skill)
+   is used as-is if already connected. Gmail/Google Drive work only if the teacher authorizes them via
+   claude.ai connector settings (outside this repo); until then `composer` stays draft-only.
+4. Optional: the Office MCP servers in `.mcp.json` run via `uvx`, which requires the `uv` Python tool
+   (`pip install uv`). Not required unless an agent/skill is asked to use them.
 
-As declared in `.claude/.env`:
+## Architecture: content JSON before .docx
 
-- `$FRONTEND_PATH` — frontend (stack: `$FRONTEND_STACK`). May be `.` when this repo's own root is the
-  frontend, or a subfolder/sibling path when the frontend lives elsewhere relative to `.claude/`. The
-  frontend may itself be a **web app or a mobile app** — the stack declares which.
-- `$MOBILE_PATH` — optional mobile app (stack: `$MOBILE_STACK`), for projects that ship a mobile app
-  alongside (or instead of) a web frontend. **Mobile-resolution rule** used by all mobile-facing agents
-  (`reactnt`, `uimbx`, `mobiledeploy`): the mobile app is `$MOBILE_PATH` if set; otherwise any
-  `$FRONTEND_PATH` entry whose declared stack is a mobile stack (react native, expo, flutter, native
-  android/ios); otherwise the project has no mobile app — don't invent one.
-- `$BACKEND_PATH` — backend (stack: `$BACKEND_STACK`). May be a sibling directory outside this repo (e.g.
-  `../other-repo`) when the backend is a separate checkout. Read-only unless a dedicated `$BACKEND_AGENT` is
-  declared and implemented for it (see below).
+`.docx` is a binary/zip format that `Read`/`Grep` can't inspect. Every agent and skill authors/edits a plain
+**content JSON** first; `.claude/scripts/build-docx.js` is the *only* place that renders it to `.docx`.
+Never hand-construct or directly edit a `.docx` — edit the JSON and re-render.
 
-Any of these paths may be a **comma-separated list** of multiple directories (e.g. a microservices
-monorepo with several independently-deployable services, or more than one frontend app). Treat each entry
-independently — don't assume they share a manifest or build config just because they're listed together. A
-directory can also appear in both lists at once (e.g. a service whose backend lives at its root and whose
-frontend lives in a `webapp/` subfolder under it) — that's a combined backend+frontend project, not a
-conflict.
+Content JSON schema (authoritative copy in `.claude/agents/maker.md` and the `build-docx.js` header):
 
-If a declared path doesn't exist, is empty, or its stack is marked as a placeholder, treat that side as
-not-yet-implemented — don't assume structure or conventions for it.
+```
+{
+  title, level, type: "exam" | "practice" | "roadmap" | "lesson_plan",
+  meta: { sources: [string], createdAt },
+  sections: [
+    { type: "reading" | "mcq" | "cloze" | "transformation" | "synonym_antonym" | "matrix" | "listening" | string,
+      instructions,
+      items: [
+        { number, prompt, options?: [string], answer, explanation?, image?: path, audioRef?: filename }
+      ]
+    }
+  ]
+}
+```
 
-## Backend write access is gated by `$BACKEND_AGENT`
+Render with:
+```
+node .claude/scripts/build-docx.js <content.json> exam <output.docx>
+node .claude/scripts/build-docx.js <content.json> key  <output_key.docx>
+```
+`exam` mode omits answers/explanations; `key` mode renders item numbers + answers (+ explanation if
+present); a `"matrix"` section renders as a table. A third `graded` mode renders a **graded-result JSON**
+(produced by `grader`, a different shape — see `.claude/agents/grader.md`) as a scored report.
 
-Whether `$BACKEND_PATH` may be written to depends on `.claude/.env`:
+The one exception to "JSON before .docx" is *input*: a student's submission may itself be a `.docx`.
+`.claude/scripts/read-docx.js` (mammoth) extracts its plain text for `grader` — it only reads, never writes.
 
-- **`BACKEND_AGENT` is empty** (no catalog agent for that stack yet) → **read-only, reference only.** Never
-  create, edit, or delete any file under `$BACKEND_PATH`; only read it to discover real routes, models,
-  DTOs/resources, and conventions.
-  - If a requirement needs a new or changed API endpoint that doesn't exist yet, do not implement it. Instead,
-    assume the endpoint is already built to spec, and build the frontend against **mock data / a mocked API
-    client** (e.g. a local fixture, a mock service module, or a flag-gated stub in the existing API layer) so
-    the UI is fully demonstrable without any backend change.
-  - Still read the backend to ground the mock in reality — match real field names, response shapes, and
-    conventions from neighboring endpoints/resources so the mock is a faithful stand-in and swapping in the
-    real endpoint later is a drop-in change.
-  - Do not run backend install/build/test/migration commands that write to the backend project's state.
-  - Business/requirement analysis may still describe what the backend *would* need to do (for a human to
-    build later) — that's documentation, not a code change, and is fine.
-- **`BACKEND_AGENT` is set** (e.g. `php`, `odoo`, `java`) and `$BACKEND_PATH` is implemented → that agent owns
-  the backend and implements real changes directly under `$BACKEND_PATH`, per its own agent definition in
-  `.claude/agents/`. Other agents (frontend agents, `ba`, etc.) still treat the backend as read-only reference
-  and hand off backend work to `$BACKEND_AGENT` instead of editing it themselves.
+## Output convention
 
-## Commands
+Given `OUTPUT_ROOT_PATH` (from `.claude/.env`), a `<project>` folder name chosen per request by `maker`
+(from the class/course/exam-batch context — not a fixed value), a `<file>` slug, and `YYYYMMDDHHmm` as the
+generation timestamp:
 
-Don't assume a package manager or script names — they vary by stack. For each of `$FRONTEND_PATH` and
-`$BACKEND_PATH`:
+- content JSON: `<OUTPUT_ROOT_PATH>/<project>/<file>_YYYYMMDDHHmm.json`
+- exam docx: `<OUTPUT_ROOT_PATH>/<project>/<file>_YYYYMMDDHHmm.docx`
+- key docx: `<OUTPUT_ROOT_PATH>/<project>/<file>_YYYYMMDDHHmm_key.docx`
 
-1. Find the manifest at its root (`package.json`, `composer.json`, `pyproject.toml`, `go.mod`, `Gemfile`, etc.)
-   and identify the package manager from its lockfile (`pnpm-lock.yaml`, `package-lock.json`, `composer.lock`,
-   `poetry.lock`, ...).
-2. Read the manifest's scripts/commands for install, dev-server, build, lint, test, and type-check equivalents.
-3. Use those exact commands rather than guessing generic ones (e.g. don't run `npm` when the lockfile is
-   `pnpm-lock.yaml`).
+**Audio is never embedded** in the `.docx`. An item's `audioRef` names a sibling audio file in the same
+output folder — supplied by the teacher, or generated by `maker` via Higgsfield when missing; either way
+flagged to the teacher for review.
 
-## Path Aliases
+**Grading output** (from `grader`), one project/class folder per `<project>`:
+- gradebook (persistent, one per project, upserted in place — never re-timestamped):
+  `<OUTPUT_ROOT_PATH>/<project>/gradebook.json`
+- graded result JSON: `<OUTPUT_ROOT_PATH>/<project>/graded/<file>_<student-slug>_YYYYMMDDHHmm_graded.json`
+- graded docx: `<OUTPUT_ROOT_PATH>/<project>/graded/<file>_<student-slug>_YYYYMMDDHHmm_graded.docx`
 
-If a project defines import aliases (`tsconfig.json` `paths`, a babel/webpack alias config, or a
-language-specific equivalent), locate that config first and reuse its existing aliases in new imports instead
-of relative paths. Don't invent aliases that aren't already configured.
+**Thẩm định output** (from `reviewer-ext`), reusing the `<project>` the audited file already lives under
+when applicable, else a project derived from context:
+- audit-result JSON: `<OUTPUT_ROOT_PATH>/<project>/audit/<file>_YYYYMMDDHHmm_audit.json`
+- audit report docx: `<OUTPUT_ROOT_PATH>/<project>/audit/<file>_YYYYMMDDHHmm_audit.docx`
 
-## Architecture
+## Media generation & external integrations
 
-Before making non-trivial changes, get oriented in the relevant project (`$FRONTEND_PATH` or `$BACKEND_PATH`)
-by identifying its existing conventions rather than assuming a specific framework's patterns:
+- **Audio/image generation (`maker`, Higgsfield)** — when a listening item or illustration is needed and not
+  supplied: `generate_audio`/`generate_image`, poll `job_status`, fetch via `reveal_generation`, download to
+  the output folder. Always flagged in `maker`'s report for teacher review before student use.
+- **Gamified practice (`game` skill, Higgsfield)** — topic or content JSON → browser practice game. Private
+  preview by default; publishes only after explicit teacher confirmation.
+- **Gradebook spreadsheet (`export-grades` skill, local)** — mirrors `gradebook.json` to
+  `<project>/gradebook.xlsx` via `.claude/scripts/gradebook-to-xlsx.js`.
+- **Gmail / Google Drive (`composer`, optional)** — only if the teacher has authorized the connectors, and
+  only when explicitly asked to send/share, with exact content confirmed first. Zalo has no integration
+  (unofficial automation carries account-ban risk) and stays draft-only always.
 
-- **State management** — find where global/shared state is defined (e.g. a store layer, ORM models, a
-  context/provider tree) and follow its existing pattern for new state.
-- **API layer** — find how requests are made and responses shaped (client wrapper, generated client, ORM,
-  controller/resource layer) and match existing conventions for new endpoints/calls.
-- **Navigation/routing** — identify the routing library/convention in use before adding new screens/routes.
-- **Real-time/async features** (websockets, queues, push notifications, background jobs) — find the existing
-  integration and its event/naming conventions before adding new ones.
-- **Environments** — if the project has multiple environments (dev/staging/production), find how each is
-  configured (env files, build schemes/variants, feature flags) before adding environment-specific code.
-- **i18n** — if the project has translations, find the existing mechanism (e.g. a translation-key prop or
-  helper function) and use it rather than hardcoding user-facing strings.
-- **Theme/design tokens** — if the project has a design token system (colors, spacing, typography), locate and
-  reuse it rather than hardcoding style values.
+## Office MCP servers (`.mcp.json`)
 
-## Linting
+Project-scoped MCP servers for direct Office file creation, for asks the JSON→docx pipeline above doesn't
+cover (e.g. a standalone slide deck, or an ad-hoc spreadsheet that isn't the gradebook):
 
-Check the lint config for project-specific rules (e.g. rules banning certain debug APIs in production code)
-and follow them.
+| Server | Package | Formats |
+|---|---|---|
+| `office-word` | `office-word-mcp-server` (GongRzhe) | `.docx` |
+| `office-powerpoint` | `office-powerpoint-mcp-server` (GongRzhe) | `.pptx` |
+| `office-excel` | `excel-mcp-server` (haris-musa) | `.xlsx` |
+
+Supplementary, not a replacement: `maker`'s exam/key/graded `.docx` and `export-grades`'s gradebook `.xlsx`
+must still go through `build-docx.js` / `gradebook-to-xlsx.js` so content stays inspectable JSON. No agent's
+tool list currently includes these MCP tools; grant them in a specific agent's frontmatter only if a real
+need comes up.
+
+## Agent catalog (`.claude/agents/`)
+
+| Agent | Role |
+|---|---|
+| `researcher` | Research Brief only — curriculum alignment, level calibration, authentic sources, question-type conventions. Never drafts content. |
+| `maker` | Authors the content JSON and renders the exam/key `.docx` pair; generates missing audio/images via Higgsfield. |
+| `reviewer` | One pass over `maker`'s content JSON (not the `.docx`) → APPROVED or CHANGES REQUESTED with itemized fixes. |
+| `reviewer-ext` | Thẩm định (audits) any existing đề file (JSON/docx/pdf/txt, from this pipeline or supplied externally) against teacher-supplied criteria when given, else a default checklist; always renders a standalone thẩm định report `.docx`. |
+| `grader` | Scores a submission (image/pdf/docx/txt) against a content JSON's key, renders a graded report, idempotently upserts `gradebook.json`. |
+| `composer` | Vietnamese parent/Zalo drafts grounded in on-disk data. Draft-only for Zalo; Gmail/Drive send/share only when authorized and explicitly asked. |
+
+## Skill catalog (`.claude/skills/`)
+
+| Skill | Use |
+|---|---|
+| `checker` | Re-checks one question/section of an existing content JSON without a full re-review. |
+| `clone` | Duplicates a question or whole exam with the same type/difficulty but varied subject/vocabulary. |
+| `answer` | Regenerates just the `_key` `.docx` from a content JSON (e.g. after `checker` edits). |
+| `create` | Creates one exercise/section of a given dạng bài (`$1`; `$2` = optional reference file with its criteria, else asks). |
+| `game` | Browser vocabulary/grammar practice game via Higgsfield. Private preview by default; publishes only on explicit confirmation. |
+| `export-grades` | Exports a project's `gradebook.json` to Excel. |
+| `thamdinh` | Thẩm định (audits) a specified đề file, optionally against a teacher-supplied criteria file/folder — spawns `reviewer-ext`. |
+
+## Workflows (`.claude/commands/`)
+
+- **`/make <requirement>`** — fixed-length pipeline (not loop-until-approved): `researcher` → `maker`
+  (draft) → `reviewer` (one pass) → `maker` (one revision/verification pass) → final output. Exact spawn
+  prompts in `make.md`. Prefer the individual skills for smaller, ad-hoc asks.
+- **`/grade <submission-path> [exam-reference]`** — spawns `grader` directly (no pipeline); spawn prompt in
+  `grade.md`.
+- **`/reply <context/question>`** — spawns `composer` directly; spawn prompt in `reply.md`. Composer never
+  sends anything itself.

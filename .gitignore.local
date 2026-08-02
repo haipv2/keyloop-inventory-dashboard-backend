@@ -1,7 +1,0 @@
-## local
-keystores
-android/keystores/
-.claude/
-CLAUDE.md
-RUN.md
-./**/*/application-local*
