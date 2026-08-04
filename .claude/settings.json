@@ -16,11 +16,38 @@
         ]
       },
       {
+        "matcher": "reactjs",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/crun-subagent-stop.js reactjs"
+          }
+        ]
+      },
+      {
         "matcher": "php",
         "hooks": [
           {
             "type": "command",
             "command": "node .claude/hooks/crun-subagent-stop.js php"
+          }
+        ]
+      },
+      {
+        "matcher": "java",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/crun-subagent-stop.js java"
+          }
+        ]
+      },
+      {
+        "matcher": "odoo",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/crun-subagent-stop.js odoo"
           }
         ]
       }

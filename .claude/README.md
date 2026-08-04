@@ -113,6 +113,16 @@ and asks `proposal` to rewrite only those — every other section is carried ove
 unchanged, and `ba`/`estimation` are never re-run. It saves a new dated HTML + cache pair (never overwrites
 the previous version) with the feedback and changed sections appended to the cache's `revisions` history.
 
+## 6. Run `/cdevops` and `/cdeliver` for infra & delivery
+
+- `/cdevops <task>` — delegates local/dev infrastructure work (Docker install, networking, persistent named
+  volumes, docker-compose) to the `devops` agent, with safe up/down procedures and no destructive action
+  without confirmation.
+- `/cdeliver <task>` — delegates mobile app delivery (signing-key audit, Google Play / Apple App Store
+  releases, mobile CI/CD wiring) to the `mobile-devops` agent. It reuses an existing signing key when one is
+  found and only provisions an interim key/bundle ID when none exists, listing every store-console step the
+  user must do manually.
+
 ## Agent catalog (`.claude/agents/`)
 
 **Stack-agnostic** (apply to every project):
@@ -121,8 +131,10 @@ the previous version) with the feedback and changed sections appended to the cac
 |---|---|
 | `ba` | Business analysis: reads the existing codebase, produces a Requirement Analysis + handoff specs |
 | `uimbx` | Mobile UI/UX design: discovers the project's design system, produces implementation-ready design briefs |
+| `uiweb` | Web UI/UX design: same as `uimbx` but for web frontends (antd/MUI/..., responsive) |
 | `reviewer` | Code review: detects the changed files' stack, reviews for correctness/security/conventions |
 | `devops` | Local infra: Docker, networking, persistent volumes, docker-compose |
+| `mobile-devops` | App delivery: signing-key audit, Google Play / App Store releases, mobile CI/CD |
 | `estimation` | Effort estimation: turns ba's findings + raw docs into person-day estimates split by implementer agent |
 | `proposal` | Bid proposal writing: turns ba's findings + estimation's numbers into a persuasive, client-facing bid document |
 
@@ -131,9 +143,12 @@ the previous version) with the feedback and changed sections appended to the cac
 | Agent | Stack |
 |---|---|
 | `reactnt` | React Native (Expo or bare) |
+| `reactjs` | React web (antd, MUI, Chakra, Next.js, Vite, CRA — JS or TS) |
 | `php` | PHP / Laravel |
+| `java` | Java / Spring Boot (Maven) |
+| `odoo` | Odoo (addons, ORM, QWeb, OWL) |
 
-More stack agents (Flutter, NodeJS, Java, ...) will be added to the catalog over time. When a project's
+More stack agents (Flutter, NodeJS, ...) will be added to the catalog over time. When a project's
 stack has no agent yet, leave the `.env` value empty — `/crun` falls back to the main assistant for that
 side.
 
@@ -162,6 +177,20 @@ Once a project is up and running, `/cupdate` re-syncs its `.claude/` scaffold (a
 permissions you've added globally since this project's `.claude/` was set up. It only ever adds what's
 missing; it never overwrites or removes anything the project already has. Run it any time you want the
 project to pick up account-level additions without re-running the full `/cinit` onboarding.
+
+### Upgrading a project that already uses an older version of this template
+
+A project that was set up with an older copy of this scaffold keeps working as-is — nothing here breaks old
+setups. To bring it up to date:
+
+1. Copy the newer template's `.claude/` additions in (or let `/cupdate` pull them from `~/.claude/`) — new
+   agents/commands/skills are only ever **added**, existing project files are never overwritten.
+2. **Do not copy the new `CLAUDE.md` over the project's existing `CLAUDE.md`.** Instead, paste the entire
+   new `CLAUDE.md` content into the "Staged updates" section of `.claude/CLAUDE-UPDATE.md`.
+3. Run `/cupdate`. It merges the staged content into the project's `CLAUDE.md` section by section: new
+   sections are appended, additive changes are merged, and anything that would change or remove the
+   project's existing content is surfaced as a conflict for you to decide — the project's customizations
+   are never silently lost.
 
 ## Notes
 
