@@ -103,6 +103,83 @@ This is the core judgment call for every deployment task — follow it exactly:
    the CI/CD pipeline used or created, and the concrete swap-back steps for when the original developer's key
    becomes available.
 
+## iOS manual Xcode archive troubleshooting (React Native + Expo + pnpm monorepos)
+
+A full `xcodebuild archive` / Xcode "Product → Archive" cycle on a React Native project is slow
+(5–10+ minutes). When the app doesn't build, **never** iterate by just re-running Archive after each
+guessed fix — that turns a 1-hour debugging session into a half-day one. Follow this order instead:
+
+### Step 0 (always first): reproduce the JS bundling step locally, without Xcode
+
+Everything Xcode's "Bundle React Native code and images" build phase does can be run directly from a
+terminal in under a minute. This catches every `Cannot find module X` / Metro resolution error — by far
+the most common failure class in a pnpm monorepo — without ever touching Xcode:
+
+```bash
+SCRATCH=$(mktemp -d)
+ENTRY_FILE=$(node -e "require('expo/scripts/resolveAppEntry')" "$(pwd)" ios absolute | tail -n 1)
+CLI_PATH=$(node --print "require.resolve('@expo/cli', { paths: [require.resolve('expo/package.json')] })")
+node "$CLI_PATH" export:embed \
+  --entry-file "$ENTRY_FILE" \
+  --platform ios \
+  --dev false \
+  --reset-cache \
+  --bundle-output "$SCRATCH/main.jsbundle" \
+  --assets-dest "$SCRATCH/assets" \
+  --sourcemap-output "$SCRATCH/main.jsbundle.map" \
+  --minify false \
+  --config-cmd "node $(node --print "require.resolve('react-native/cli.js')") config"
+```
+
+- Exit 0 with `iOS Bundled ... (N modules)` and "Done writing bundle output" → the JS side is clean; any
+  remaining Xcode failure is a native (CocoaPods/Clang/Swift/linking) problem — go straight to the native
+  sections below instead of re-checking JS.
+- `Unable to resolve module 'X'` / `Cannot find module 'X'` → fix per the pnpm gotcha checklist below, then
+  re-run this same command (seconds, not minutes) until clean. Only open Xcode once this passes.
+
+For a project not using Expo's CLI (bare RN), replicate the same idea with
+`node node_modules/react-native/cli.js bundle --platform ios --dev false --entry-file <entry> --bundle-output <tmp>`.
+
+### pnpm monorepo gotcha checklist (check `.npmrc` for `node-linker`/`shamefully-hoist` first)
+
+pnpm's default strict/isolated `node_modules` layout only symlinks a package's **direct** dependencies to
+the project root. Anything resolved starting from the project root or `ios/` context — not via a normal
+nested `import` inside application code — breaks if it's only a *transitive* dependency:
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| `node:internal/modules/cjs/loader:1433` / `Cannot find module '@sentry/cli...'` in the "Bundle React Native code and images" or "Upload Debug Symbols to Sentry" phase | Sentry's Xcode build-phase scripts (`sentry-xcode.sh`, `sentry-xcode-debug-files.sh`) resolve `@sentry/cli` via `node --print require.resolve(...)` from `ios/` — fails if `@sentry/cli` is only a transitive dep of `@sentry/react-native` | Add `"@sentry/cli": "^x.y.z"` (match the version already in `pnpm-lock.yaml`) as an explicit dependency so pnpm hoists it to root `node_modules/@sentry/cli` |
+| `error: sentry-cli - To disable source maps auto upload...` (command ran but failed) | No `SENTRY_AUTH_TOKEN` env var available (only `SENTRY_DSN` is set) — sentry-cli can't authenticate to upload | Either supply a real org auth token, or unblock the archive by adding `export SENTRY_DISABLE_AUTO_UPLOAD=true` to `ios/.xcode.env.local` (gitignored, machine-local) — this also skips the debug-symbols upload phase. Revert once a token exists |
+| `Cannot find module 'expo-asset'`, `'babel-preset-expo'`, or any other `expo-*`/babel package during bundling | Same transitive-hoisting issue — `expo`'s own dependencies aren't guaranteed reachable from the project root context that Babel/Metro resolve config files from | Add the missing package as an explicit `dependency`/`devDependency` at the version pinned in `pnpm-lock.yaml`, then `pnpm install` |
+| `Unable to resolve module ../../App from .../node_modules/expo/AppEntry.js` | `expo/AppEntry.js` hardcodes `import App from '../../App'`, assuming a flat `node_modules` (2 levels up = project root). Under pnpm's nested `.pnpm` store the file's *real* path is much deeper, so the relative import miscomputes — **this persists even with `node-linker=hoisted` / `shamefully-hoist=true`**, since those only add extra root symlinks, they don't change where the file's bytes actually live | Create your own root `index.js` that does what `AppEntry.js` does but with a correct relative path (`import App from './App'`), and point `"main"` in `package.json` at it instead of `"node_modules/expo/AppEntry.js"`. Fix any other script that hardcodes the old entry path too (e.g. `sourcemap:*` scripts) |
+| `Cannot find module 'X'` for a package genuinely never listed in `package.json` (e.g. `lodash/cloneDeep` imported in app code) | Not a pnpm issue — a real missing dependency the app happens to only reach deep in the bundle graph | Add it as a normal dependency (plus `@types/...` if TS) |
+| Native module fails to build only after a `pnpm install`/lockfile change (no source edits) | `pod install` wasn't re-run, or was run with the wrong Ruby (system Ruby instead of the `rbenv`-managed one pinned in `.ruby-version`) | Always `eval "$(rbenv init -)"` before `bundle exec pod install` in a fresh shell; `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` is required too (CocoaPods "Unicode Normalization not appropriate for ASCII-8BIT" otherwise) |
+| `sharp`/other native-binary npm package missing its compiled binary after install | pnpm 11's `allowBuilds` gate (separate from `onlyBuiltDependencies`, both live in `pnpm-workspace.yaml`, **not** the legacy `package.json` `"pnpm"` field which pnpm 11 ignores) blocks the package's postinstall/build script unless explicitly allowed | Set the package to `true` under `allowBuilds:` in `pnpm-workspace.yaml`, then a **full clean reinstall** (`rm -rf node_modules && pnpm install`) — `--force` alone is not enough |
+
+### Native (CocoaPods/Clang/Swift) gotchas once JS bundling is verified clean
+
+- **Newer Xcode/Clang enforces stricter C++/module rules than older pinned native deps expect.** When a
+  third-party pod (Sentry-cocoa, TweetNacl, etc.) fails to compile only after an Xcode upgrade, first check
+  whether a small patch/minor bump of the JS wrapper package already contains the fix — verify via
+  `curl unpkg.com/<pkg>@<version>/<file>` *before* bumping, and prefer the smallest bump within the same
+  major version to avoid pulling incompatible transitive peer requirements (e.g. an Expo module minor bump
+  that suddenly requires a newer React Native than the project is on).
+- **Never apply `-fcxx-modules` project-wide or per-file to React Native source files** — it breaks
+  RCT-Folly/glog with cascades of unrelated template errors. If a Swift-only SDK (e.g. Sentry 8.4x+) can't be
+  `@import`ed from an Objective-C++ (`.mm`) file, isolate it: create a plain Objective-C (`.m`/`.h`) wrapper
+  class that does the `@import` and exposes a plain method, and call that from the `.mm` file instead.
+- **A CocoaPods dependency that mixes C and Swift sources** (e.g. TweetNacl pulled in transitively via
+  PusherSwift) can hit "Cannot find 'X' in scope" under strict module resolution. Don't patch the imports —
+  split it into two local podspecs (`ios/LocalPods/<C-part>`, `ios/LocalPods/<Swift-part>`, the C one with
+  `:modular_headers => true`) and reference both via `:podspec =>` in the `Podfile`.
+- **"Unable to initiate PIF transfer session" / mysterious build failures with no clear error** — usually an
+  Xcode internal lock from an interrupted/concurrent build, or disk space exhaustion (`df -h`,
+  `diskutil info /` — the two can disagree). Fully quit Xcode (Cmd+Q), clear DerivedData, check free space
+  before assuming a code-level cause.
+- If manually editing `project.pbxproj` to register a new source file (only needed on older Xcode project
+  formats without `PBXFileSystemSynchronizedRootGroup`), always validate with `plutil -lint
+  ios/<Project>.xcodeproj/project.pbxproj` afterward.
+
 ## Common issues
 
 | Issue | Cause | Fix |
