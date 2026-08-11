@@ -1,0 +1,186 @@
+# iOS Release Build - MANUAL path (no fastlane / no App Store Connect API key)
+# Team: Health Visuals Pte Ltd (PRFTA3R55P), bundle id: com.HealthVisuals.Crowdsav
+# Use this when Users and Access -> Integrations only shows "Shared Secret" and no
+# "Team Keys" / "Individual Keys" section (your account role can't generate an
+# App Store Connect API key) -> fastlane can't authenticate non-interactively ->
+# do everything through Xcode + the App Store Connect website instead.
+#
+# Project files: ios/Crowdsav.xcworkspace (open this, NOT the .xcodeproj, RN app uses Pods)
+# Current version in package.json: 4.0 / versionCode 2026080701
+# See also: deploy_ios.txt (original fastlane flow), deploy_ios_cert.txt (manual CSR/.p12 notes)
+#
+# Note: this is a pnpm monorepo running Expo/React Native. Several non-obvious files exist
+# solely to work around pnpm's strict node_modules hoisting under Xcode/CocoaPods/Metro -
+# root index.js (custom entry point, replaces node_modules/expo/AppEntry.js), pnpm-workspace.yaml
+# (allowBuilds/onlyBuiltDependencies), ios/LocalPods/ (TweetNacl split into two podspecs),
+# ios/Crowdsav/SentryStartup.{h,m} (Sentry SDK Objective-C wrapper). Don't remove these without
+# reading .claude/agents/mobile-devops.md's "pnpm + Expo + Xcode gotchas" section first.
+
+## 0. Environment setup (run this first on any machine, safe to re-run anytime)
+
+bash deploy_ios_lib.sh
+This installs/verifies: pnpm dependencies (node_modules), rbenv + Ruby (pinned
+version from .ruby-version), bundler + project gems (cocoapods, fastlane per
+Gemfile), xcode-select pointing at full Xcode.app (will tell you to run the
+one sudo command manually if it isn't), `pod install` (ios/Pods +
+ios/Crowdsav.xcworkspace - needed even for the manual/Xcode-only path below,
+since this is a React Native project and Xcode alone can't resolve the native
+pod dependencies), and a fast local JS-bundle check that surfaces "Cannot find
+module" errors in seconds rather than after a slow, failed Archive.
+
+If this script's bundle-check step fails after a `git pull` / dependency bump,
+check the "pnpm + Expo + Xcode gotchas" section in .claude/agents/mobile-devops.md
+first - it covers every known failure mode already hit on this exact stack.
+
+## 1. Sign in to Xcode with your Apple ID (this does NOT need App Store Connect API access)
+
+Xcode -> Settings (Cmd+,) -> Accounts -> "+" -> Apple ID -> sign in with the Apple ID
+that is a member of team PRFTA3R55P (the same account that has access to the
+Developer Portal). This login is enough for Xcode to manage signing on its own -
+it does NOT require the API key that was blocking fastlane.
+
+## 2. Bump version (do this manually since fastlane's build lane won't run)
+
+Edit package.json:
+  "version": "x.y.z"
+  "versionCode": <new number, e.g. today's date + seq, matches existing convention>
+
+Then apply it to the Info.plist (the script itself has no fastlane/API dependency,
+safe to run standalone):
+  bash fastlane/version-ios.sh
+This updates ios/Crowdsav/Info.plist (CFBundleShortVersionString / CFBundleVersion)
+and stages the file with git add (does not commit).
+
+## 3. Open the project and set signing
+
+open ios/Crowdsav.xcworkspace
+
+FIRST, in the Xcode toolbar (next to the Run/Stop buttons), set the scheme to
+**Crowdsav-Production**. This project defines 3 schemes - Crowdsav-Dev /
+Crowdsav-Staging / Crowdsav-Production - each mapped to a different Build
+Configuration (Debug / Staging / Release) that bakes a DIFFERENT
+PRODUCT_BUNDLE_IDENTIFIER (`.dev` / `.staging` / none). Archive always uses
+whichever scheme is currently active in the toolbar, regardless of what
+Signing & Capabilities shows - Xcode keeps whatever scheme was last used, so
+don't assume it's still Production from a previous session. Picking the wrong
+scheme is the #1 cause of Xcode trying to "create a new App Record" during
+Distribute (contract-state / name-already-in-use errors) even though the app
+already exists on App Store Connect - Xcode just doesn't recognize the wrong
+bundle ID as belonging to it.
+
+Then: select the "Crowdsav" project in the navigator -> target "Crowdsav" ->
+tab "Signing & Capabilities" -> filter **Release** (not "All" - "All" stacks
+Debug/Release/Staging on top of each other and it's easy to eyeball the wrong
+one's Bundle Identifier):
+  - Team: Health Visuals Pte Ltd (PRFTA3R55P)
+  - Check "Automatically manage signing"
+  - Confirm Bundle Identifier reads exactly `com.HealthVisuals.Crowdsav` (no suffix)
+  -> Xcode will create/reuse the Distribution certificate and provisioning profile
+     itself via your Apple ID session (this is the path that works without the
+     API key).
+
+Repeat ALL of the above for target "OneSignalNotificationServiceExtension" too
+- do NOT assume "usually also automatic, same team" is enough. In practice
+  this target can silently keep resolving to an "Apple Development" signing
+  certificate even after the main "Crowdsav" target correctly switches to
+  "Apple Distribution" - Xcode doesn't always re-resolve it on its own. This
+  surfaces late, at Archive time, as:
+    error: Embedded binary is not signed with the same certificate as the
+    parent app. ... Embedded Binary Signing Certificate: Apple Development...
+                     Parent App Signing Certificate: Apple Distribution...
+  If you hit this: select target "OneSignalNotificationServiceExtension" ->
+  Signing & Capabilities -> Release -> toggle "Automatically manage signing"
+  off then on again (forces Xcode to re-resolve), then Clean Build Folder
+  (Cmd+Shift+K) and Archive again. If it still won't switch to Apple
+  Distribution, fall back to manual signing for this target specifically:
+  Developer Portal -> Identifiers -> check/register App ID
+  `com.HealthVisuals.Crowdsav.OneSignalNotificationServiceExtension` (match
+  its App Groups capability to the main app's if it has one) -> Profiles -> +
+  -> App Store -> select that App ID -> select the same Apple Distribution
+  cert -> generate -> download -> install -> back in Xcode, uncheck
+  "Automatically manage signing" for this target and pick that profile
+  manually, same as step 4 below for the main app.
+
+If Xcode shows a signing error here ("Failed to register bundle identifier" /
+"No profiles for ... were found"):
+  - Click "Try Again" once (Xcode retries provisioning profile generation).
+  - If it still fails, do a manual CSR + cert first - see deploy_ios_cert.txt -
+    then come back and switch "Automatically manage signing" OFF, and manually
+    pick the provisioning profile (step 4 below).
+
+## 4. (Only if automatic signing fails) Manual signing fallback
+
+a. Follow deploy_ios_cert.txt to generate a CSR, upload it on the Developer Portal
+   (Certificates -> + -> Apple Distribution), download the .cer, and import the
+   cert + private key pair into the LOGIN keychain (not System).
+b. Developer Portal -> Profiles -> + -> App Store -> select App ID
+   com.HealthVisuals.Crowdsav -> select the Distribution cert from step (a) ->
+   generate -> download the .mobileprovision file -> double-click to install it
+   (or drag into Xcode -> Settings -> Accounts -> Team -> Download Manual
+   Profiles).
+c. In Xcode Signing & Capabilities: uncheck "Automatically manage signing" ->
+   set Provisioning Profile to the one just installed -> confirm the Signing
+   Certificate shown matches the one in your login keychain.
+
+## 5. Archive the build
+
+Xcode toolbar: set the run destination to "Any iOS Device (arm64)" (not a
+simulator - Archive is disabled on simulator destinations).
+Product -> Archive. Wait for the build to finish; the Organizer window opens
+automatically with the new archive selected.
+
+If Archive fails on signing: re-check step 3/4 - a red warning under Signing &
+Capabilities is the usual cause, fix that first.
+
+## 6. Upload to App Store Connect
+
+In the Organizer window (Window -> Organizer if it didn't open automatically):
+  select the archive -> "Distribute App" -> "App Store Connect" -> "Upload" ->
+  keep default options (automatically manage signing / re-sign if asked) ->
+  Next -> Upload.
+
+Alternative if the Organizer upload fails or you prefer a standalone tool:
+  a. In Organizer, "Distribute App" -> "App Store Connect" -> "Export" instead of
+     "Upload" -> produces an .ipa file.
+  b. Open the "Transporter" app (free, Mac App Store) -> sign in with the same
+     Apple ID -> drag the .ipa in -> Deliver.
+
+## 7. Wait for processing
+
+App Store Connect (appstoreconnect.apple.com) -> Crowdsav app -> TestFlight tab.
+The new build shows "Processing" for a few minutes up to ~1 hour, then becomes
+available. Apple may also auto-run a push-notification/OneSignal capability
+check - if the build shows a missing compliance question, answer the Export
+Compliance (encryption) question when prompted.
+
+## 8. (Manual step) Submit for public review
+
+App Store Connect -> Crowdsav app -> App Store tab -> select the version ->
+"Build" -> pick the uploaded build -> fill in "What's New" -> Save -> Submit for
+Review.
+(TestFlight-only distribution needs no review step beyond internal/external
+tester setup, if that's all you need for now.)
+
+## Notes / things that differ from the fastlane flow (deploy_ios.txt)
+
+- No App Store Connect API key needed anywhere in this manual path.
+- Build number bump (step 2) is manual - no automatic bump on every deploy like
+  the fastlane lane did; remember to increment versionCode each time before
+  archiving, Apple rejects a re-upload with the same build number.
+- Push notification (OneSignal) cert: fastlane's `ios itc` lane used to
+  fetch/refresh this automatically via `get_push_certificate`. Doing this
+  manually requires OneSignal dashboard -> Settings -> Platforms -> Apple iOS ->
+  re-upload a push certificate/key if it's expired; check expiry there before
+  release if push notifications matter for this build.
+- Once App Store Connect API access is restored (role upgraded to Admin, see
+  earlier troubleshooting), you can go back to deploy_ios.txt's fastlane flow -
+  nothing in this manual path invalidates that; they can be used interchangeably
+  as long as signing certs stay in sync (avoid hitting the 3-cert/account cap -
+  don't create a new Distribution cert manually AND let fastlane match create
+  another one).
+- "Upload Symbols Failed" / missing dSYM for `OneSignalCore.framework` after
+  upload: harmless, ignore it. The OneSignalXCFramework CocoaPod ships a
+  prebuilt binary with no dSYM bundled - this only means crashes *inside
+  OneSignal's own SDK internals* won't symbolicate in App Store Connect /
+  Crashlytics. It does not block the IPA upload and does not affect
+  symbolication of your own app code.

@@ -1,0 +1,102 @@
+# iOS Release Build - App Store Connect (TestFlight)
+# Team: Health Visuals Pte Ltd (PRFTA3R55P), bundle id: com.HealthVisuals.Crowdsav
+# Run on macOS with Xcode installed.
+#
+# Status confirmed on Apple Developer Portal (2026-08-11, supersedes the 2026-08-07 note):
+# - Team access: OK (member of PRFTA3R55P)
+# - App ID com.HealthVisuals.Crowdsav: exists
+# - Distribution certificate: EXISTS now - "Apple Distribution: Health Visuals Pte Ltd (PRFTA3R55P)",
+#   recovered by importing an old .p12 backup directly into the login Keychain (Keychain Access ->
+#   File -> Import Items), NOT via `fastlane match import` (see deploy_ios_cert.txt's import note).
+#   Re-check step 1 if picking this up later / on a different machine - that machine won't have this
+#   cert's private key unless the same .p12 is imported there too.
+# - Old match cert repo (craft-tech-dev/crowdsav-ios-certificates) + its MATCH_PASSWORD: still NOT
+#   accessible as of this date -> this fastlane flow (steps 2-8 below) is still BLOCKED until either
+#   is recovered or a new repo is set up (step 3). The manual Xcode path (deploy_ios_manual.txt) does
+#   NOT depend on this and was used successfully instead - prefer it until this is resolved.
+# - Files in keystores/appstore/*.p12: push notification certs (OneSignal) only, NOT code-signing certs
+#
+# Note: this is a pnpm monorepo running Expo/React Native. Several non-obvious files exist
+# solely to work around pnpm's strict node_modules hoisting under Xcode/CocoaPods/Metro -
+# root index.js (custom entry point, replaces node_modules/expo/AppEntry.js), pnpm-workspace.yaml
+# (allowBuilds/onlyBuiltDependencies), ios/LocalPods/ (TweetNacl split into two podspecs),
+# ios/Crowdsav/SentryStartup.{h,m} (Sentry SDK Objective-C wrapper). Don't remove these without
+# reading .claude/agents/mobile-devops.md's "pnpm + Expo + Xcode gotchas" section first.
+
+## 0. Environment setup (run this first on any machine, safe to re-run anytime)
+
+   bash deploy_ios_lib.sh
+   This installs/verifies: pnpm dependencies (node_modules), rbenv + Ruby (pinned
+   version from .ruby-version), bundler + project gems (cocoapods, fastlane per
+   Gemfile), xcode-select pointing at full Xcode.app (will tell you to run the
+   one sudo command manually if it isn't), `pod install` (ios/Pods +
+   ios/Crowdsav.xcworkspace), and a fast local JS-bundle check that catches
+   "Cannot find module" errors in seconds instead of a slow Archive failure.
+   Steps 5 below ("Install Ruby gems") is already covered by this script.
+
+   If deploy_ios_lib.sh's bundle check step ever fails after a `git pull` /
+   dependency bump, see the "pnpm + Expo + Xcode gotchas" section in
+   .claude/agents/mobile-devops.md before hand-debugging - it documents every
+   known failure mode for this exact stack (pnpm hoisting, Sentry Xcode build
+   phases, expo/AppEntry.js's relative import, CocoaPods C++/Swift interop).
+
+1. CHECK existing certificates before doing anything else - taking over from a previous dev, the
+   account may already have a Distribution cert sitting there (usable or orphaned).
+   Developer Portal -> Certificates -> developer.apple.com/account/resources/certificates/list
+   Look for type "Apple Distribution" / "iOS Distribution".
+   - Found one AND you also have the matching .p12 file + its password (check with the old dev,
+     old backups, Keychain exports, etc.) -> SKIP step 6's generate_appstore_match; instead run
+     `bundle exec fastlane match import` and point it at that .p12 to reuse it (keeps the exact
+     identity used by any already-published build).
+   - Found one but you do NOT have the private key/.p12 -> it's unusable for signing. Click it ->
+     Revoke. (Apple caps Distribution certs at 3/account - an orphaned one wastes a slot and can
+     block step 6.) Confirmed on this account as of now: none exist, so this is a no-op today, but
+     re-check if you're picking this up later / after the old dev touched the account again.
+   - Found none -> nothing to do here, proceed to step 6 to create a fresh one.
+
+2. Create an App Store Connect API Key (needed for fastlane to authenticate non-interactively)
+   App Store Connect -> Users and Access -> Integrations -> App Store Connect API -> Generate key
+   Role: Admin or App Manager
+   Download the .p8 file NOW (only downloadable once). Note the Key ID and Issuer ID.
+
+3. Create a new PRIVATE git repo to hold code-signing certs (old one is inaccessible)
+   e.g. git@github.com:<your-org>/crowdsav-ios-certificates.git
+   Edit fastlane/Matchfile -> replace git_url with this new repo's URL.
+
+4. Fill in fastlane/.env (copy from fastlane/.env.example)
+   APP_STORE_CONNECT_API_KEY_KEY_ID=<Key ID from step 2>
+   APP_STORE_CONNECT_API_KEY_ISSUER_ID=<Issuer ID from step 2>
+   APP_STORE_CONNECT_API_KEY_KEY=<contents of the .p8 file, base64-encoded>
+   APP_STORE_CONNECT_API_KEY_IS_KEY_CONTENT_BASE64=true
+   MATCH_PASSWORD=<pick a new password - this encrypts certs in the new repo from step 3>
+   PEM_USERNAME=<your Apple ID email, must be a member of PRFTA3R55P>
+
+5. Install Ruby gems (fastlane, etc.) - already done by step 0's deploy_ios_lib.sh
+   bundle install
+
+6. Generate a new Distribution certificate + App Store provisioning profile
+   (only if step 1 found nothing reusable - match repo is empty, so this CREATES new ones)
+   bundle exec fastlane ios generate_appstore_match
+
+7. Verify on Developer Portal -> Certificates: a "Apple Distribution: Health Visuals Pte Ltd (PRFTA3R55P)" cert now exists (either the imported or newly generated one).
+
+8. Build and upload to App Store Connect (TestFlight)
+   bundle exec fastlane ios itc
+   This also fetches/refreshes the push notification cert (OneSignal) automatically, bumps build number
+   (version-ios.sh), builds the Release .ipa, and uploads it. submit_for_review is false, so the build
+   lands in App Store Connect / TestFlight only - it does NOT go live automatically.
+
+9. (Manual step, not a command) Submit for public review
+   App Store Connect -> Crowdsav app -> the uploaded build -> fill in "What's New" -> Submit for Review.
+
+# --- If you also need staging/dev ad-hoc builds for internal testing ---
+10. bundle exec fastlane ios generate_adhoc_production_match   (or generate_adhoc_staging_match / generate_adhoc_dev_match)
+11. bundle exec fastlane ios build_production   (or build_staging)
+
+# --- Troubleshooting ---
+# "No matching provisioning profiles found" -> re-run step 5 (or the relevant generate_* lane), then retry.
+# API key errors -> re-check fastlane/.env values from step 3, especially APP_STORE_CONNECT_API_KEY_KEY
+#   must be the RAW .p8 content base64-encoded (e.g. `base64 -i AuthKey_XXXX.p8`), not the file path.
+# 2FA prompt blocking get_push_certificate -> generate a session token instead:
+#   bundle exec fastlane spaceauth -u <apple_id>
+#   then set FASTLANE_SESSION=<output> in fastlane/.env

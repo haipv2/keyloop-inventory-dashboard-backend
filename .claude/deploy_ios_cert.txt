@@ -1,0 +1,67 @@
+# Create a Certificate Signing Request (CSR) on macOS for an Apple Developer cert
+# (Distribution / Development cert - for manual use, e.g. to produce a .p12 for
+# `fastlane match import`, see step 1 in deploy_ios.txt)
+
+## Option 1: Keychain Access (GUI)
+
+1. Open Keychain Access (Spotlight -> "Keychain Access").
+2. Menu Keychain Access -> Certificate Assistant -> Request a Certificate From a
+   Certificate Authority...
+3. Fill in:
+   - User Email Address: your Apple ID email (must be a member of the team, e.g. PRFTA3R55P)
+   - Common Name: your name / machine name (e.g. "Hai Pham Dev Cert")
+   - CA Email Address: leave blank
+4. Choose "Saved to disk" -> Continue -> pick a save location.
+   -> Produces CertificateSigningRequest.certSigningRequest (the CSR to upload to Apple).
+   -> The matching private key is saved automatically into Keychain (login keychain) -
+      DO NOT delete it, you'll need it to export the .p12 after Apple issues the cert.
+5. Upload the CSR at developer.apple.com/account/resources/certificates/list
+   -> + -> pick the cert type (e.g. Apple Distribution) -> upload the .certSigningRequest file
+   -> download the .cer cert -> double-click to import it into Keychain. (select type login á default)
+6. Export the cert+private key pair as .p12:
+   Keychain Access -> find the imported cert -> expand it (arrow) to reveal the private key
+   -> select both -> right-click -> Export 2 items... -> save as .p12, set a password.
+   This .p12 file is what `bundle exec fastlane match import` needs (step 1, deploy_ios.txt).
+
+## Option 2: Terminal (openssl)
+
+openssl req -new -newkey rsa:2048 -nodes \
+-keyout ios_distribution.key \
+-out ios_distribution.certSigningRequest \
+-subj "/emailAddress=haipv2@gmail.com/CN=Pham Van Hai/C=VN"
+
+Then:
+- Upload ios_distribution.certSigningRequest to the Developer Portal (option 1's step 5)
+  -> download the .cer cert
+- Build the .p12 from the private key + downloaded cert:
+  openssl x509 -in cert.cer -inform DER -out cert.pem -outform PEM
+  openssl pkcs12 -export -inkey ios_distribution.key -in cert.pem -out ios_distribution.p12
+
+## Note
+
+This project uses fastlane match (see deploy_ios.txt step 6:
+`generate_appstore_match`) - fastlane AUTOMATICALLY generates the CSR + private key
++ cert, so you normally don't need the manual steps above.
+
+Only do this manually (per this guide) when:
+  (a) you want to control the private key yourself instead of letting fastlane manage it, or
+  (b) you found an existing cert on the Developer Portal and need to build a .p12
+      to use with `fastlane match import` (deploy_ios.txt step 1).
+
+## If you already have an old .p12 backup (skip all of the above)
+
+If someone already exported a .p12 for the existing "Apple Distribution: Health
+Visuals Pte Ltd" cert (old machine, password manager, CI secrets, etc.), you
+don't need to generate anything - just import it directly:
+
+  Keychain Access -> File -> Import Items... -> select the **login** keychain
+  (not System) -> pick the .p12 file -> enter its export password.
+
+Verify it worked: find the cert in Keychain Access, expand it (arrow) - it
+must show exactly one private key nested underneath (any name, e.g. "Imported
+Private Key" is fine). That's sufficient for Xcode to sign with it, whether
+you're using automatic or manual signing (deploy_ios_manual.txt step 3/4).
+
+This does NOT require `fastlane match` or MATCH_PASSWORD at all - only run
+`fastlane match import` afterward (separately) if you also want this cert
+synced into the team's shared certs repo for CI/other machines to use.
