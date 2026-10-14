@@ -1,202 +1,309 @@
 # $PROJECT_NAME — Claude Code Template
 
-This repo is a generic Claude Code configuration template, reusable across projects with different stacks.
-Follow the 3 steps below, in order, before assigning work to the AI.
+A reusable, stack-agnostic Claude Code setup (agents, slash-command pipelines, skills, hooks). Drop it into
+any project, then point it at that project's folders/stack through **two files only**: `.claude/.env` and
+`.claude/PROJECT.md`.
 
-> This README, `.env`, and `PROJECT.md` live under `.claude/` (instead of the repo root) so they don't
-> collide with a target project's own root-level `README.md`/`.env` when this template is dropped into it.
+> This README, `.env`, and `PROJECT.md` live under `.claude/` (not the repo root) so they never collide with
+> a target project's own root-level `README.md` / `.env`.
 
-## 1. Configure the `.env` file
+**Pick your scenario:**
 
-Open [.env](.env) and declare the correct layout, tech stack, and agents for the project:
+| Your project… | Go to |
+| --- | --- |
+| has **no** Claude setup yet (no `CLAUDE.md`, no `.claude/`) | [A. New project](#a-new-project--no-claude-setup-yet) |
+| already uses an **older copy of this template** | [B1. Upgrade this template](#b1-project-already-uses-an-older-copy-of-this-template) |
+| has its **own** `CLAUDE.md` / `.claude/` (not from this template) | [B2. Adopt into an existing setup](#b2-project-has-its-own-claude-setup-not-from-this-template) |
+| is already set up, but stack/folders **changed** | [C. Re-analyze](#c-re-analyze-a-project-stack-or-layout-changed) |
+
+---
+
+## What's in the template
+
+| Path | What it is | Copy? | Edit per project? |
+| --- | --- | --- | --- |
+| `CLAUDE.md` (repo root) | Generic instructions; `@`-imports `.claude/PROJECT.md` + `.claude/.env` | ✅ | ❌ keep generic |
+| `.claude/.env` | Folder paths, stacks, which agent implements each side | ✅ | ✏️ **yes — always** |
+| `.claude/PROJECT.md` | Mission/domain description every agent reads | ✅ | ✏️ **yes — always** |
+| `.claude/agents/` | Agent catalog (`ba`, `reviewer`, `reactjs`, `java`, …) | ✅ | ❌ |
+| `.claude/commands/` | Pipelines: `/cinit`, `/crun`, `/cestimate`, `/cproposal`, `/cupdate`, … | ✅ | ❌ |
+| `.claude/skills/` | Standalone skills (`sapi`, `sdebug`, `stestgen`, …) | ✅ | ❌ |
+| `.claude/hooks/` | Node hooks enforcing `/crun` completion + `notify.js` | ✅ | ❌ |
+| `.claude/settings.json` | Wires the hooks + base permissions | ✅ | ❌ (merge if one exists) |
+| `.claude/scripts/` | Helper scripts used by `/cinit` | ✅ | ❌ |
+| `.claude/CLAUDE-UPDATE.md` | Staging area for merging a newer `CLAUDE.md` (used by `/cupdate`) | ✅ | ❌ |
+| `.claude/sounds/` | Sounds for `notify.js` | optional | ❌ |
+| `.mcp.json` (repo root) | MCP servers (filesystem, context7, …) | optional | ✏️ fix the hardcoded `filesystem` path |
+| `.gitignore` entries | Ignores `.claude/settings.local.json`, `.claude/scripts/node_modules` | ✅ append | ❌ |
+| `.claude/deploy_*`, `DEPLOY.md`, `LOCAL.md` | Personal deployment/local-run notes | ❌ skip | — |
+
+Generated **by** the template in the target project (don't copy): `RUN.md` (from `/cinit`),
+`./estimations/*` (from `/cestimate`), `./proposal-*` (from `/cproposal`), `.claude/settings.local.json`
+(per machine).
+
+---
+
+## A. New project — no Claude setup yet
+
+### 1. Copy
+
+```bash
+TEMPLATE=/path/to/00.claudes        # this repo
+TARGET=/path/to/your-project        # root of the project (or monorepo)
+
+cp -r "$TEMPLATE/.claude" "$TARGET/"
+cp "$TEMPLATE/CLAUDE.md" "$TARGET/"
+cp "$TEMPLATE/.mcp.json" "$TARGET/"                          # optional
+cat "$TEMPLATE/.gitignore" >> "$TARGET/.gitignore"           # then de-dupe by hand
+
+# drop personal notes that don't belong to the new project
+rm -f "$TARGET"/.claude/deploy_* "$TARGET"/.claude/DEPLOY.md "$TARGET"/.claude/LOCAL.md
+```
+
+### 2. Edit (only these two files)
+
+**`.claude/.env`** — paths are relative to the folder that holds `.claude/`:
 
 ```
-FRONTEND_PATH=<path-to-frontend-folder>
-FRONTEND_STACK=<frontend-stack>
+PROJECT_NAME=<name>
 
-BACKEND_PATH=<path-to-backend-folder>
-BACKEND_STACK=<backend-stack>
+FRONTEND_PATH=<path>              # "." = repo root; "web" = subfolder; "../web-repo" = sibling checkout
+FRONTEND_STACK=<stack>            # e.g. reactjs (antd), react native (expo)
 
-FRONTEND_AGENT=<catalog-agent-for-the-frontend-stack>
-BACKEND_AGENT=<catalog-agent-for-the-backend-stack>
+BACKEND_PATH=<path>               # comma-separated for several services: svc-a,svc-b
+BACKEND_STACK=<stack>             # e.g. java 8, spring boot 2.3 (maven)
+
+FRONTEND_AGENT=<agent>            # from the catalog below; empty = no agent / not implemented
+BACKEND_AGENT=<agent>             # empty = backend is READ-ONLY (UI is built against mocks)
 ```
 
-- `FRONTEND_PATH` / `BACKEND_PATH`: relative path (from this repo's root, where `.claude/` lives) to the
-  frontend/backend project. Use `.` if this repo's own root is that side, a subfolder if it's nested inside,
-  or a `../sibling` path if it's a separate checkout outside this repo.
-- `FRONTEND_STACK` / `BACKEND_STACK`: description of the stack in use (framework, ORM, main libraries...).
-- `FRONTEND_AGENT` / `BACKEND_AGENT`: which agent from the catalog (see below) implements each side. Leave
-  empty if that side isn't implemented, or if no catalog agent exists for the stack yet — the `/crun`
-  pipeline then falls back to the main assistant for that side.
+- Don't know the values yet? Leave placeholders — `/cinit` detects and fills them.
+- A side that doesn't exist yet: leave it as a placeholder; agents won't invent structure for it.
 
-If one side isn't implemented yet, leave the placeholder as-is — don't invent structure/conventions for it.
+**`.claude/PROJECT.md`** — 1–3 paragraphs: what the product does, main domains/features, and what matters
+most for design decisions (e.g. correctness of money movement, compliance…).
 
-Also update [PROJECT.md](PROJECT.md) so it describes the mission/domain of the current project — it's the
-file every agent reads to understand what the product is for.
+Also: if you copied `.mcp.json`, fix the `filesystem` server path and set any `${ENV_VAR}` it references.
 
-## 2. Run `/cinit` to analyze the project
+### 3. Initialize
 
-Once `.env` is correct, run:
+Open Claude Code at `$TARGET` and run:
 
 ```
 /cinit
 ```
 
-This command analyzes the current codebase (frontend + backend per the paths declared in `.env`), syncs `CLAUDE.md`/`.env` if needed, and generates a `RUN.md` with instructions for running the project (install, dev server, build, lint, test...).
+It analyzes the real codebase → corrects `.claude/.env` (paths, stacks, agent choice) → fixes drift in
+`CLAUDE.md` → writes `RUN.md` with the verified install/dev/build/lint/test commands.
 
-## 3. Run `/crun` to assign work to the AI
+**Check after `/cinit`:** review the `.env` before/after it reports, and that `RUN.md` commands match how
+you actually run the project.
 
-Once the project context is in place, use:
-
-```
-/crun <feature/requirement description>
-```
-
-The `/crun` pipeline goes through: **BA (business analysis) → Design (UI/UX, frontend tasks) → Implement
-(code) → Review**, using the implementation agents declared in `.env` plus the stack-agnostic agents below.
-
-## 4. Run `/cestimate` to estimate a project
-
-Given a folder of requirement/spec documents, use:
+### 4. Work
 
 ```
-/cestimate <path-to-requirements-folder>
+/crun <feature / requirement description>
 ```
 
-This pipeline goes through: **ba (per extracted feature) → estimation (effort)**, then saves a
-self-contained HTML report to `./estimations/<slug>-estimation-<date>.html` at the repo root. Best run
-after `/cinit`, for the same reason `/crun` is — `ba`'s reuse-vs-net-new findings need real architecture
-context to be meaningful.
+See [Daily commands](#daily-commands) for everything else.
 
-If the requirements folder changes later (added/edited/removed docs), use `/cestimateupdate` instead of
-re-running `/cestimate` from scratch:
+---
 
-```
-/cestimateupdate <path-to-requirements-folder>
-```
+## B1. Project already uses an older copy of this template
 
-It reads the cache file `/cestimate` saved alongside the HTML report (`./estimations/<slug>-estimation-<date>.json`),
-diffs the current documents against it by content hash, and only re-runs `ba`/`estimation` for the
-features whose source document actually changed — unchanged features are carried over verbatim. It saves a
-new dated HTML + cache pair (never overwrites the previous run) with a "Changes since previous estimate"
-section showing what was added, re-estimated, or removed, and the resulting total delta.
+Goal: get new agents/commands/hooks **without** losing the project's customizations.
 
-## 5. Run `/cproposal` to draft a bid proposal
+### 1. Copy only what's new — never overwrite
 
-Given a folder of a prospective client's project documents (RFP/tender/brief), use:
-
-```
-/cproposal <path-to-project-documents-folder>
+```bash
+# copies files that don't exist in the target yet; existing files are left untouched
+cp -rn "$TEMPLATE/.claude/agents"   "$TARGET/.claude/"
+cp -rn "$TEMPLATE/.claude/commands" "$TARGET/.claude/"
+cp -rn "$TEMPLATE/.claude/skills"   "$TARGET/.claude/"
+cp -rn "$TEMPLATE/.claude/hooks"    "$TARGET/.claude/"
+cp -rn "$TEMPLATE/.claude/scripts"  "$TARGET/.claude/"
+cp -n  "$TEMPLATE/.claude/CLAUDE-UPDATE.md" "$TARGET/.claude/"
 ```
 
-This pipeline goes through: **ba (solution fit per requirement) → estimation (effort/cost basis) →
-proposal (persuasive bid writing)**, then saves a self-contained, client-facing HTML proposal directly at
-the repo root (`./proposal-<slug>-<date>.html`, the same directory level as `.claude/`). The proposal
-differentiates this team against other bidders on **price, use-case/solution fit, technical qualifications,
-and delivery reliability** — grounded only in verifiable evidence (this codebase, `PROJECT.md`, the
-estimation numbers). It never fabricates client names, testimonials, credentials, or prices that weren't
-supplied — missing ones are inserted as `[PLACEHOLDER]` fields and listed under a "Before sending" checklist
-in the report. Best run after `/cinit`, for the same reason `/cestimate` is.
+(Alternatively put new agents/commands in `~/.claude/` and let `/cupdate` pull them in — same additive
+rule.)
 
-If you get feedback on a generated proposal (a section needs to sound stronger, a rate/reference client
-needs adding, a claim needs tightening), use `/cproposalupdate` instead of re-running `/cproposal` from
-scratch:
+**Never copy** `CLAUDE.md`, `.claude/.env`, or `.claude/PROJECT.md` over the project's own — those hold the
+project's identity.
 
-```
-/cproposalupdate <feedback describing what to change>
+Files that exist in both but differ (e.g. an agent you improved in the template) are **not** updated by
+`cp -n` or `/cupdate`. Diff them and copy manually only if the project's copy was never customized:
+
+```bash
+diff -rq "$TEMPLATE/.claude/agents" "$TARGET/.claude/agents"
 ```
 
-It reads the cache file `/cproposal` saved alongside the HTML (`./proposal-<slug>-<date>.json`), maps your
-feedback to the specific section(s) it actually concerns (executive summary, understanding requirements,
-proposed solution, why us, reliability, pricing & timeline, competitive advantage table, or next steps),
-and asks `proposal` to rewrite only those — every other section is carried over character-for-character
-unchanged, and `ba`/`estimation` are never re-run. It saves a new dated HTML + cache pair (never overwrites
-the previous version) with the feedback and changed sections appended to the cache's `revisions` history.
+### 2. Stage the new `CLAUDE.md`
 
-## 6. Run `/cdevops` and `/cdeliver` for infra & delivery
+Open `$TARGET/.claude/CLAUDE-UPDATE.md` and paste the **entire** new template `CLAUDE.md` under
+`## Staged updates`.
 
-- `/cdevops <task>` — delegates local/dev infrastructure work (Docker install, networking, persistent named
-  volumes, docker-compose) to the `devops` agent, with safe up/down procedures and no destructive action
-  without confirmation.
-- `/cdeliver <task>` — delegates mobile app delivery (signing-key audit, Google Play / Apple App Store
-  releases, mobile CI/CD wiring) to the `mobile-devops` agent. It reuses an existing signing key when one is
-  found and only provisions an interim key/bundle ID when none exists, listing every store-console step the
-  user must do manually.
+### 3. Merge
+
+```
+/cupdate
+```
+
+It merges the staged `CLAUDE.md` section by section (new sections appended, additive changes merged,
+contradictions asked to you as conflicts), clears the staging area, adds any missing
+agents/commands/skills, and shows a diff before merging `settings.json` (new hooks/permissions).
+
+### 4. Re-analyze (recommended)
+
+```
+/cinit
+```
+
+Picks up new catalog agents for `FRONTEND_AGENT` / `BACKEND_AGENT` and refreshes `RUN.md`.
+
+---
+
+## B2. Project has its own Claude setup (not from this template)
+
+The project already has a `CLAUDE.md` and/or `.claude/` written by hand or by the built-in `/init`.
+
+### 1. Copy the template parts without clobbering
+
+```bash
+cp -rn "$TEMPLATE/.claude/." "$TARGET/.claude/"     # adds missing files only
+rm -f "$TARGET"/.claude/deploy_* "$TARGET"/.claude/DEPLOY.md "$TARGET"/.claude/LOCAL.md
+```
+
+- If `$TARGET/.claude/settings.json` already existed, `cp -n` kept it → the `/crun` hooks are **not** wired
+  yet. Step 3 (`/cupdate`) won't add them either unless they're in `~/.claude/settings.json`, so merge the
+  `hooks` block from `$TEMPLATE/.claude/settings.json` by hand (or ask Claude to merge it).
+- If the project already has its own `.claude/agents/<name>.md` with the same name as a catalog agent, the
+  project's version is kept — check it fits what `/crun` expects.
+
+### 2. Edit `.claude/.env` and `.claude/PROJECT.md`
+
+Same as [A.2](#2-edit-only-these-two-files). Lift the domain/mission text from the existing `CLAUDE.md`
+into `PROJECT.md`.
+
+### 3. Merge `CLAUDE.md`
+
+Do **not** replace the existing `CLAUDE.md`. Paste the template `CLAUDE.md` into
+`.claude/CLAUDE-UPDATE.md` → `## Staged updates`, then:
+
+```
+/cupdate
+```
+
+The project's existing rules win unless you choose otherwise on each conflict. Make sure the result keeps
+the `@.claude/PROJECT.md` and `@.claude/.env` imports — the agents depend on them.
+
+### 4. Initialize
+
+```
+/cinit
+```
+
+---
+
+## C. Re-analyze a project (stack or layout changed)
+
+Already set up, but you added a service, moved folders, switched framework, or a new catalog agent now fits:
+
+```
+/cinit                                     # full re-analysis
+/cinit only re-check the backend           # optional focus
+/cinit we just added a payout-service
+```
+
+`/cinit` re-verifies against the real repo (it doesn't trust the current `.env`), updates `.env` + `CLAUDE.md`
+drift, and regenerates `RUN.md`. To pull in newly-available agents/commands/settings at the same time, run
+`/cupdate` first.
+
+| Situation | Run |
+| --- | --- |
+| Folders/stack changed | `/cinit` |
+| New agents/commands/skills added to the template or `~/.claude/` | copy (B1.1) or `/cupdate`, then `/cinit` |
+| Newer template `CLAUDE.md` | stage it in `CLAUDE-UPDATE.md` → `/cupdate` |
+| `PROJECT.md` (mission) changed | just edit it — no command needed |
+
+---
+
+## Daily commands
+
+> Run `/cinit` at least once before any of these — they rely on the architecture context it establishes.
+
+**Delivery**
+
+| Command | What it does |
+| --- | --- |
+| `/crun <requirement>` | **BA → Design → Implement → Review** using the agents in `.env`. Backend is read-only (mocked) when `BACKEND_AGENT` is empty. |
+| `/cdevops <task>` | Local infra via `devops`: Docker, networking, persistent volumes, docker-compose. Nothing destructive without confirmation. |
+| `/cdeliver <task>` | Mobile delivery via `mobile-devops`: signing-key audit, Google Play / App Store releases, mobile CI/CD. |
+
+**Pre-sales**
+
+| Command | What it does | Output |
+| --- | --- | --- |
+| `/cestimate <docs-folder>` | `ba` per feature → `estimation` (person-days, split by agent) | `./estimations/<slug>-estimation-<date>.html` + `.json` cache |
+| `/cestimateupdate <docs-folder>` | Re-estimates only features whose source docs changed (content hash vs cache) | new dated HTML + cache, with "Changes since previous estimate" |
+| `/cproposal <docs-folder>` | `ba` → `estimation` → `proposal`: client-facing bid. Never fabricates names/prices — uses `[PLACEHOLDER]` + "Before sending" checklist | `./proposal-<slug>-<date>.html` + `.json` |
+| `/cproposalupdate <feedback>` | Rewrites only the sections your feedback concerns; never re-runs `ba`/`estimation` | new dated HTML + cache, revision history |
+
+**Maintenance**
+
+| Command | What it does |
+| --- | --- |
+| `/cinit [focus]` | Analyze codebase → sync `.env` / `CLAUDE.md` → write `RUN.md` |
+| `/cupdate [focus]` | Merge staged `CLAUDE-UPDATE.md`; add missing agents/commands/skills/settings from `~/.claude/`. Only adds, never overwrites. |
+
+---
 
 ## Agent catalog (`.claude/agents/`)
 
-**Stack-agnostic** (apply to every project):
+**Stack-agnostic** (used by every project):
 
 | Agent | Role |
-|---|---|
-| `ba` | Business analysis: reads the existing codebase, produces a Requirement Analysis + handoff specs |
-| `uimbx` | Mobile UI/UX design: discovers the project's design system, produces implementation-ready design briefs |
-| `uiweb` | Web UI/UX design: same as `uimbx` but for web frontends (antd/MUI/..., responsive) |
-| `reviewer` | Code review: detects the changed files' stack, reviews for correctness/security/conventions |
-| `devops` | Local infra: Docker, networking, persistent volumes, docker-compose |
-| `mobile-devops` | App delivery: signing-key audit, Google Play / App Store releases, mobile CI/CD |
-| `estimation` | Effort estimation: turns ba's findings + raw docs into person-day estimates split by implementer agent |
-| `proposal` | Bid proposal writing: turns ba's findings + estimation's numbers into a persuasive, client-facing bid document |
+| --- | --- |
+| `ba` | Business analysis: reads the codebase, produces Requirement Analysis + handoff specs |
+| `uimbx` | Mobile UI/UX design briefs within the project's design system |
+| `uiweb` | Web UI/UX design briefs (antd/MUI/…, responsive) |
+| `reviewer` | Stack-detecting code review → APPROVED / CHANGES REQUESTED |
+| `devops` | Docker, networking, persistent volumes, docker-compose |
+| `mobile-devops` | Signing keys, Google Play / App Store releases, mobile CI/CD |
+| `estimation` | Person-day estimates per feature, split by implementer agent |
+| `proposal` | Persuasive, evidence-grounded bid proposals |
 
-**Stack-specific** (pick per project via `FRONTEND_AGENT` / `BACKEND_AGENT` in `.env`):
+**Stack-specific** (choose via `FRONTEND_AGENT` / `BACKEND_AGENT`):
 
 | Agent | Stack |
-|---|---|
+| --- | --- |
 | `reactnt` | React Native (Expo or bare) |
-| `reactjs` | React web (antd, MUI, Chakra, Next.js, Vite, CRA — JS or TS) |
+| `reactjs` | React web (antd, MUI, Chakra, Next.js, Vite, CRA — JS/TS) |
 | `php` | PHP / Laravel |
 | `java` | Java / Spring Boot (Maven) |
 | `odoo` | Odoo (addons, ORM, QWeb, OWL) |
+| `c_c++` | C / C++ (native libs, services, embedded, bindings — CMake/Meson/Bazel/Make) |
 
-More stack agents (Flutter, NodeJS, ...) will be added to the catalog over time. When a project's
-stack has no agent yet, leave the `.env` value empty — `/crun` falls back to the main assistant for that
-side.
+No agent for your stack yet (Flutter, NodeJS, …)? Leave the `.env` value empty — `/crun` falls back to the
+main assistant for that side.
 
 ## Standalone skills (`.claude/skills/`)
 
-Independent of the `/crun` pipeline, these can be invoked any time (by typing `/sname`, or automatically when
-the task matches their description):
+Usable any time, outside `/crun` (type `/<name>` or let Claude pick them by task):
 
-| Skill | Purpose |
-|---|---|
-| `sapi` | REST/GraphQL/gRPC API design |
-| `sarchitecture` | System/microservices/event-driven/DDD design |
-| `saudit` | OWASP Top 10, secrets, auth, injection audit |
-| `scode-review` | Best-practice, security, performance code review |
-| `sdb` | SQL optimization, EXPLAIN analysis, indexing, migrations |
-| `sdebug` | Error analysis, stack-trace reading, root-cause finding |
-| `sdocs` | README, ADR, API docs, architecture docs |
-| `sperformance` | Bottleneck, memory, CPU, latency analysis |
-| `srefactor` | Behavior-preserving refactor |
-| `stestgen` | Unit/integration/E2E test generation |
+`sapi` (API design) · `sarchitecture` (system/DDD design) · `saudit` (OWASP/secrets/auth audit) ·
+`scode-review` · `sdb` (SQL/indexing/migrations) · `sdebug` (root cause) · `sdocs` (README/ADR/API docs) ·
+`sperformance` · `srefactor` · `stestgen` (unit/integration/E2E tests)
 
-## Maintenance: `/cupdate`
-
-Once a project is up and running, `/cupdate` re-syncs its `.claude/` scaffold (agents, commands/skills,
-`settings.json`) against anything new available at the account level (`~/.claude/`) — e.g. new agents or
-permissions you've added globally since this project's `.claude/` was set up. It only ever adds what's
-missing; it never overwrites or removes anything the project already has. Run it any time you want the
-project to pick up account-level additions without re-running the full `/cinit` onboarding.
-
-### Upgrading a project that already uses an older version of this template
-
-A project that was set up with an older copy of this scaffold keeps working as-is — nothing here breaks old
-setups. To bring it up to date:
-
-1. Copy the newer template's `.claude/` additions in (or let `/cupdate` pull them from `~/.claude/`) — new
-   agents/commands/skills are only ever **added**, existing project files are never overwritten.
-2. **Do not copy the new `CLAUDE.md` over the project's existing `CLAUDE.md`.** Instead, paste the entire
-   new `CLAUDE.md` content into the "Staged updates" section of `.claude/CLAUDE-UPDATE.md`.
-3. Run `/cupdate`. It merges the staged content into the project's `CLAUDE.md` section by section: new
-   sections are appended, additive changes are merged, and anything that would change or remove the
-   project's existing content is surfaced as a conflict for you to decide — the project's customizations
-   are never silently lost.
+---
 
 ## Notes
 
-- Don't run `/crun` before `/cinit` has completed — the pipeline needs the architecture/convention context that step analyzes.
-- If you change the stack or folder structure, go back to step 1 (update `.env`) and re-run `/cinit`.
-- Cross-platform hook scripts live in `.claude/hooks/` (Node, no dependencies): the `/crun` completion
-  enforcement (`crun-init.js`, `crun-subagent-stop.js`, `crun-stop.js`) is wired in
-  `.claude/settings.json`; sound/desktop notifications (`notify.js` + `.claude/sounds/`) are a per-machine
-  concern configured in `.claude/settings.local.json`, which is gitignored.
+- **Order matters:** edit `.env` + `PROJECT.md` → `/cinit` → then `/crun`, `/cestimate`, `/cproposal`.
+- **Backend write access** is gated by `BACKEND_AGENT`: empty = read-only reference, frontend built against
+  mocks that mirror real backend shapes.
+- **Hooks** (`.claude/hooks/`, Node, no dependencies): `/crun` completion enforcement (`crun-init.js`,
+  `crun-subagent-stop.js`, `crun-stop.js`) is wired in `.claude/settings.json` per implementer agent. When
+  you add a new stack agent, add a matching `SubagentStop` matcher there too.
+- **Notifications** (`notify.js` + `.claude/sounds/`) are per machine — configure them in
+  `.claude/settings.local.json` (gitignored).

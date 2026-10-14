@@ -37,7 +37,7 @@ the user how they'd like `.claude/.env` structured instead of guessing.
 
 Then sync the agent selection (`FRONTEND_AGENT` / `BACKEND_AGENT`): list the agents available in
 `.claude/agents/` and map each detected stack to the matching catalog agent (e.g. React Native → `reactnt`,
-PHP/Laravel → `php`). If no agent in the catalog matches a detected stack (e.g. Flutter, Java, NodeJS
+PHP/Laravel → `php`, Java/Spring Boot → `java`). If no agent in the catalog matches a detected stack (e.g. Flutter, NodeJS
 today), leave that value **empty** and tell the user explicitly — "no <stack> agent in the catalog yet; the
 /crun pipeline will fall back to the main assistant for that side" — instead of guessing a near-miss agent.
 

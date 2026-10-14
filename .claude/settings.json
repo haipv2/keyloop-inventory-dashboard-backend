@@ -50,6 +50,15 @@
             "command": "node .claude/hooks/crun-subagent-stop.js odoo"
           }
         ]
+      },
+      {
+        "matcher": "c_c\\+\\+",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/crun-subagent-stop.js c_c++"
+          }
+        ]
       }
     ],
     "Stop": [
