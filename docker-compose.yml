@@ -1,0 +1,103 @@
+# The Intelligent Inventory Dashboard — local environment (docs/SYSTEM_DESIGN.md §2.2)
+#
+#   docker compose up -d --build                      # db + migrate/seed + api
+#   docker compose --profile observability up -d      # + Jaeger (traces) + Prometheus (metrics)
+#   docker compose run --rm importer --dealership LDN --file data/sample-feed-ldn.csv --partial
+#
+name: inventory-dashboard
+
+# All backend services share ONE image (built once, tagged locally).
+x-backend-image: &backend-image
+  image: inventory-dashboard-backend:local
+  build: ./backend
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql://inventory:inventory@db:5432/inventory?schema=public&connection_limit=10
+  NODE_ENV: production
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: inventory
+      POSTGRES_DB: inventory
+    ports:
+      - "5440:5432"
+    volumes:
+      - ./db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory -d inventory"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # One-shot: apply migrations, then seed demo data (skipped if data already exists).
+  migrate:
+    <<: *backend-image
+    environment: *backend-env
+    command: ["sh", "-c", "npx prisma migrate deploy && node dist/cli/seed.js"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend-image
+    environment:
+      <<: *backend-env
+      PORT: "3000"
+      LOG_LEVEL: info
+      JWT_SECRET: ${JWT_SECRET:-local-compose-secret-change-me-0123456789}
+      AGING_THRESHOLD_DAYS: "90"
+      # Demo only: the dev login stub stands in for SSO. NODE_ENV=production normally forbids it, so the
+      # compose stack runs the API in "development" mode for the demo login to work.
+      NODE_ENV: development
+      AUTH_DEV_LOGIN_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: inventory-api
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # DMS import + nightly benchmarks (run on demand here; a scheduler / cron in production).
+  importer:
+    <<: *backend-image
+    environment: *backend-env
+    entrypoint: ["node", "dist/cli/import.js"]
+    profiles: ["jobs"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  benchmarks:
+    <<: *backend-image
+    environment: *backend-env
+    command: ["node", "dist/cli/benchmarks.js"]
+    profiles: ["jobs"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- observability (optional)
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    profiles: ["observability"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686" # UI
+      - "4318:4318"   # OTLP/HTTP
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["observability"]
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "9090:9090"

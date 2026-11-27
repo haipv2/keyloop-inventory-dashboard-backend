@@ -1,0 +1,50 @@
+# Requests for the VS Code REST Client / JetBrains HTTP client. Full contract: docs/openapi.json or /docs.
+@base = http://localhost:3000/api/v1
+
+### 1. Login (dev stub for SSO) — copy accessToken into @token
+# @name login
+POST {{base}}/auth/dev-login
+Content-Type: application/json
+
+{ "email": "manager.ldn@example.com" }
+
+###
+@token = {{login.response.body.accessToken}}
+
+### 2. KPI header
+GET {{base}}/inventory/summary
+Authorization: Bearer {{token}}
+
+### 3. Aging stock, oldest first
+# @name aging
+GET {{base}}/vehicles?aging=true&sort=daysInStock:desc&page=1&pageSize=25
+Authorization: Bearer {{token}}
+
+### 4. Filter: make + model + age range + search
+GET {{base}}/vehicles?make=Ford&model=Focus&minAgeDays=30&maxAgeDays=120&q=LDN
+Authorization: Bearer {{token}}
+
+### 5. Facets for filter dropdowns
+GET {{base}}/vehicles/facets
+Authorization: Bearer {{token}}
+
+### 6. Needs-attention queue
+GET {{base}}/insights/attention?limit=10
+Authorization: Bearer {{token}}
+
+### 7. Log an action (accepting a suggestion)
+@vehicleId = {{aging.response.body.data[0].id}}
+POST {{base}}/vehicles/{{vehicleId}}/actions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{ "actionType": "PRICE_REDUCTION_PLANNED", "note": "Reduce by £750", "source": "SUGGESTED", "ruleId": "RULE-3" }
+
+### 8. Action history
+GET {{base}}/vehicles/{{vehicleId}}/actions
+Authorization: Bearer {{token}}
+
+### 9. Action effectiveness
+GET {{base}}/insights/action-effectiveness
+Authorization: Bearer {{token}}

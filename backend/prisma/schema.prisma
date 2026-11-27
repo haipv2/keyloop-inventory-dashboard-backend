@@ -1,0 +1,147 @@
+// Data model — see docs/SYSTEM_DESIGN.md §3.1.
+// Age is NOT stored: days in stock is derived from `stocked_at` at query time (A1, §3.1).
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum VehicleStatus {
+  IN_STOCK
+  RESERVED
+  SOLD
+  REMOVED
+}
+
+enum ActionType {
+  PRICE_REDUCTION_PLANNED
+  PROMOTION
+  TRANSFER_TO_BRANCH
+  SEND_TO_AUCTION
+  HOLD
+  OTHER
+}
+
+enum ActionSource {
+  MANUAL
+  SUGGESTED
+}
+
+enum UserRole {
+  MANAGER
+  VIEWER
+}
+
+model Dealership {
+  id               String    @id @default(uuid()) @db.Uuid
+  code             String    @unique
+  name             String
+  /// IANA timezone, e.g. Europe/London — "today" for aging is resolved in this zone.
+  timezone         String    @default("Europe/London")
+  /// Last successful DMS import — drives the "Data as of" indicator.
+  lastSyncedAt     DateTime? @map("last_synced_at") @db.Timestamptz(3)
+  /// Annual floor-plan interest rate in percent (holding-cost input, I2).
+  floorplanRatePct Decimal   @default(6.5) @map("floorplan_rate_pct") @db.Decimal(5, 2)
+  /// Fixed daily overhead / depreciation per vehicle (holding-cost input, I2).
+  dailyOverhead    Decimal   @default(8) @map("daily_overhead") @db.Decimal(10, 2)
+  currency         String    @default("GBP") @db.Char(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicles   Vehicle[]
+  users      AppUser[]
+  benchmarks ModelBenchmark[]
+
+  @@map("dealerships")
+}
+
+model AppUser {
+  id           String   @id @default(uuid()) @db.Uuid
+  dealershipId String   @map("dealership_id") @db.Uuid
+  email        String   @unique
+  displayName  String   @map("display_name")
+  role         UserRole
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  dealership Dealership      @relation(fields: [dealershipId], references: [id])
+  actions    VehicleAction[]
+
+  @@index([dealershipId])
+  @@map("app_users")
+}
+
+model Vehicle {
+  id             String        @id @default(uuid()) @db.Uuid
+  dealershipId   String        @map("dealership_id") @db.Uuid
+  /// Natural key from the DMS (unique per dealership). VIN is NOT unique (re-stocks, transfers).
+  dmsStockId     String        @map("dms_stock_id")
+  stockNumber    String        @map("stock_number")
+  vin            String
+  make           String
+  model          String
+  trim           String?
+  modelYear      Int           @map("model_year")
+  mileage        Int
+  color          String?
+  listPrice      Decimal       @map("list_price") @db.Decimal(12, 2)
+  /// Stock-in date — the single source of truth for aging.
+  stockedAt      DateTime      @map("stocked_at") @db.Date
+  soldAt         DateTime?     @map("sold_at") @db.Date
+  status         VehicleStatus @default(IN_STOCK)
+  latestActionId String?       @unique @map("latest_action_id") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  dealership   Dealership      @relation(fields: [dealershipId], references: [id])
+  latestAction VehicleAction?  @relation("LatestAction", fields: [latestActionId], references: [id])
+  actions      VehicleAction[] @relation("VehicleActions")
+
+  @@unique([dealershipId, dmsStockId])
+  @@index([dealershipId, status, stockedAt])
+  @@index([dealershipId, make, model])
+  @@index([dealershipId, vin])
+  @@index([dealershipId, stockNumber])
+  @@map("vehicles")
+}
+
+/// Append-only: rows are never updated or deleted; a correction is a new row.
+model VehicleAction {
+  id             String       @id @default(uuid()) @db.Uuid
+  vehicleId      String       @map("vehicle_id") @db.Uuid
+  createdBy      String       @map("created_by") @db.Uuid
+  actionType     ActionType   @map("action_type")
+  note           String?      @db.VarChar(1000)
+  idempotencyKey String       @map("idempotency_key") @db.VarChar(128)
+  source         ActionSource @default(MANUAL)
+  ruleId         String?      @map("rule_id")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicle         Vehicle  @relation("VehicleActions", fields: [vehicleId], references: [id])
+  author          AppUser  @relation(fields: [createdBy], references: [id])
+  latestOfVehicle Vehicle? @relation("LatestAction")
+
+  @@unique([createdBy, idempotencyKey])
+  @@index([vehicleId, createdAt(sort: Desc)])
+  @@map("vehicle_actions")
+}
+
+/// Nightly sales statistics per make/model. dealershipId NULL = group-wide figure.
+model ModelBenchmark {
+  id               String   @id @default(uuid()) @db.Uuid
+  dealershipId     String?  @map("dealership_id") @db.Uuid
+  make             String
+  model            String
+  medianDaysToSell Int      @map("median_days_to_sell")
+  p75DaysToSell    Int      @map("p75_days_to_sell")
+  sampleSize       Int      @map("sample_size")
+  computedAt       DateTime @map("computed_at") @db.Timestamptz(3)
+
+  dealership Dealership? @relation(fields: [dealershipId], references: [id])
+
+  @@index([make, model])
+  @@map("model_benchmarks")
+}
