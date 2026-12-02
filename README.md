@@ -42,8 +42,10 @@ history (used for benchmarks), and action history. All dates are relative to tod
 Optional extras:
 
 ```bash
-# Observability: Jaeger (traces, http://localhost:16686) + Prometheus (http://localhost:9090) with alert rules
-OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 docker compose --profile observability up -d
+# Observability: Grafana (http://localhost:3001) — centralised logs (Loki) + traces (Tempo) + metrics (Prometheus),
+# cross-linked (log line → trace, span → logs). Alloy ships container logs and receives OTLP; Jaeger
+# (http://localhost:16686) and Prometheus (http://localhost:9090, alert rules) stay available on their own.
+OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318 docker compose --profile observability up -d
 
 # DMS import job: a partial feed with 2 deliberately invalid rows → 4 upserted, 2 rejected (exit code 2)
 docker compose --profile jobs run --rm importer --dealership LDN --file data/sample-feed-ldn.csv --partial
@@ -259,9 +261,11 @@ docs/SYSTEM_DESIGN.md, openapi.json   Part 1 design, generated API contract
   `telemetry/client-events`).
 - **SSO / OIDC** is stubbed by `POST /auth/dev-login`, which signs tokens for seeded users. Swapping in an
   OIDC provider only changes token verification in `plugins/auth.ts`.
-- **Observability stack**: compose ships Jaeger and Prometheus. Grafana, Loki and the OTel Collector from
-  §2.2 are omitted to keep the demo light. Logs are JSON on stdout, ready for any shipper, and traces use
-  OTLP, so pointing at a Collector or SaaS is a config change.
+- **Observability stack**: compose ships Grafana + Loki + Tempo + Prometheus, with Grafana Alloy in the
+  OTel Collector role from §2.2 (it tails container stdout into Loki and fans OTLP traces out to Tempo and
+  Jaeger). No backend change was needed: logs are pino JSON on stdout and traces use OTLP, so pointing at a
+  SaaS backend instead is still a config change. A provisioned dashboard, "Inventory API — Logs & Traces",
+  is Grafana's home page.
 - **Scheduling**: the importer and benchmark job are run-on-demand containers here. In production they would
   be a cron or scheduler.
 - **Additions beyond the design**:

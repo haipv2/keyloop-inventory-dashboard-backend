@@ -1,7 +1,8 @@
 # The Intelligent Inventory Dashboard — local environment (docs/SYSTEM_DESIGN.md §2.2)
 #
 #   docker compose up -d --build                      # db + migrate/seed + api
-#   docker compose --profile observability up -d      # + Jaeger (traces) + Prometheus (metrics)
+#   OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318 docker compose --profile observability up -d
+#                                                     # + Grafana :3001 (logs/traces/metrics), Loki, Tempo, Alloy, Jaeger, Prometheus
 #   docker compose run --rm importer --dealership LDN --file data/sample-feed-ldn.csv --partial
 #
 name: inventory-dashboard
@@ -84,20 +85,92 @@ services:
         condition: service_healthy
 
   # ---------------------------------------------------------------- observability (optional)
+  #   api ──OTLP──▶ alloy ──▶ tempo (+ jaeger)        container stdout ──▶ alloy ──▶ loki
+  #   prometheus ◀── scrape api /metrics               grafana :3001 = logs + traces + metrics in one UI
+
+  # Telemetry agent (stands in for the OTel Collector): ships container logs to Loki, fans traces out.
+  alloy:
+    image: grafana/alloy:v1.5.0
+    profiles: ["observability"]
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./ops/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    ports:
+      - "12345:12345" # Alloy debug UI (pipeline graph)
+      - "4318:4318"   # OTLP/HTTP — also usable from `npm run dev` on the host
+    depends_on: [loki, tempo]
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.2.1
+    profiles: ["observability"]
+    command: ["-config.file=/etc/loki/config.yml"]
+    volumes:
+      - ./ops/loki.yml:/etc/loki/config.yml:ro
+      - loki-data:/loki
+    ports:
+      - "3100:3100"
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    profiles: ["observability"]
+    command: ["-config.file=/etc/tempo/config.yml"]
+    # Local demo only: the image runs as uid 10001, which cannot write a fresh root-owned named volume.
+    user: "0"
+    volumes:
+      - ./ops/tempo.yml:/etc/tempo/config.yml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "3200:3200"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    profiles: ["observability"]
+    environment:
+      # Local demo: anonymous admin, no login screen. Never ship this to a shared environment.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_FEATURE_TOGGLES_ENABLE: traceqlEditor,traceToMetrics
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/inventory-api-logs-traces.json
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3001:3000" # :3000 is taken by the api
+    depends_on: [loki, tempo, prometheus]
+    restart: unless-stopped
+
   jaeger:
     image: jaegertracing/all-in-one:1.62.0
     profiles: ["observability"]
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
     ports:
-      - "16686:16686" # UI
-      - "4318:4318"   # OTLP/HTTP
+      - "16686:16686" # UI (OTLP 4318 is now received by alloy and forwarded here)
 
   prometheus:
     image: prom/prometheus:v2.55.1
     profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-remote-write-receiver # Tempo's metrics generator (service graph, span metrics)
+      - --enable-feature=exemplar-storage
     volumes:
       - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./ops/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports:
       - "9090:9090"
+
+volumes:
+  alloy-data:
+  loki-data:
+  tempo-data:
+  grafana-data:

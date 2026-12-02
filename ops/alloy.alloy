@@ -1,0 +1,107 @@
+// Grafana Alloy — the single telemetry agent of the local stack (stands in for the OTel Collector, §2.2).
+//
+//   logs   : tails stdout/stderr of every container in this compose project → Loki
+//   traces : OTLP/HTTP + gRPC receiver → Tempo (Grafana) and Jaeger (kept for its standalone UI)
+
+// ------------------------------------------------------------------ logs
+discovery.docker "compose" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s" // pick up recreated containers (e.g. a rebuilt api) quickly
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=inventory-dashboard"]
+  }
+}
+
+discovery.relabel "compose" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+}
+
+loki.source.docker "compose" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.compose.targets
+  relabel_rules = discovery.relabel.compose.rules
+  labels        = { "env" = "local" }
+  forward_to    = [loki.process.backend.receiver]
+}
+
+// Backend containers log pino JSON: promote the level to a label, keep the high-cardinality
+// correlation ids (traceId, spanId, requestId) as structured metadata — filterable, but not indexed.
+loki.process "backend" {
+  stage.match {
+    selector = "{compose_service=~\"api|migrate|importer|benchmarks\"}"
+
+    stage.json {
+      expressions = { level = "level", traceId = "traceId", spanId = "spanId", requestId = "requestId" }
+    }
+    stage.template {
+      source   = "level"
+      template = "{{ if eq .Value \"10\" }}trace{{ else if eq .Value \"20\" }}debug{{ else if eq .Value \"30\" }}info{{ else if eq .Value \"40\" }}warn{{ else if eq .Value \"50\" }}error{{ else if eq .Value \"60\" }}fatal{{ else }}{{ .Value }}{{ end }}"
+    }
+    stage.labels {
+      values = { level = "" }
+    }
+    stage.structured_metadata {
+      values = { traceId = "", spanId = "", requestId = "" }
+    }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// ------------------------------------------------------------------ traces
+otelcol.receiver.otlp "default" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    traces = [otelcol.exporter.otlphttp.tempo.input, otelcol.exporter.otlphttp.jaeger.input]
+  }
+}
+
+otelcol.exporter.otlphttp "tempo" {
+  client {
+    endpoint = "http://tempo:4318"
+    tls {
+      insecure = true
+    }
+  }
+}
+
+otelcol.exporter.otlphttp "jaeger" {
+  client {
+    endpoint = "http://jaeger:4318"
+    tls {
+      insecure = true
+    }
+  }
+}

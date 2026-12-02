@@ -14,7 +14,9 @@ Concrete, verified commands for running this project. Full instructions: [README
 ```bash
 docker compose up -d --build                 # db (host port 5440) + migrate/seed + api (port 3000)
 ./backend/examples/smoke.sh                  # end-to-end checks
-docker compose --profile observability up -d # + Jaeger :16686, Prometheus :9090
+OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318 docker compose --profile observability up -d
+                                             # + Grafana :3001 (logs+traces+metrics), Loki :3100, Tempo :3200,
+                                             #   Alloy :12345 (OTLP :4318), Jaeger :16686, Prometheus :9090
 docker compose down
 ```
 
