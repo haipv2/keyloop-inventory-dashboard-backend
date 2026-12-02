@@ -193,9 +193,10 @@ xe của đại lý khác** · `409` xe đã bán / Idempotency-Key bị dùng l
 backend/
   prisma/schema.prisma, migrations/   mô hình dữ liệu + SQL migration (gồm trigger append-only, CHECK, partial unique)
   src/
-    domain/aging.ts                   AgingService — nơi DUY NHẤT sở hữu luật aging (thuần, clock inject được)
-    domain/insights.ts                Luật của InsightsService — tier, chi phí lưu kho, ưu tiên, RULE-1…4, hiệu quả (thuần)
+    config/insights.ts                ngưỡng & trọng số insights (tier, mốc RULE-1…4, trọng số ưu tiên)
     repositories/                     toàn bộ SQL; mọi truy vấn lọc theo dealership_id (cô lập tenant nằm ở đây)
+    services/agingService.ts          AgingService — nơi DUY NHẤT sở hữu luật aging (thuần, clock inject được)
+    services/insightsRules.ts         bộ luật insights — tier, chi phí lưu kho, ưu tiên, RULE-1…4, hiệu quả (thuần)
     services/                         Inventory / Insights / Action service (điều phối, transaction, span)
     routes/v1.ts, schemas/api.ts      tầng HTTP + hợp đồng Zod (validate, serialise, OpenAPI)
     plugins/                          auth & tenancy guard, error envelope, metric request + làm giàu trace

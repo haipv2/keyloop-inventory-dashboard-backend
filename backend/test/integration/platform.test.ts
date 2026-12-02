@@ -3,7 +3,7 @@ import { createPrisma } from '../../src/lib/prisma.js';
 import { createMetrics } from '../../src/observability/metrics.js';
 import type { App } from '../../src/app.js';
 import type { Db } from '../../src/lib/prisma.js';
-import { AgingService } from '../../src/domain/aging.js';
+import { AgingService } from '../../src/services/agingService.js';
 import { fixedClock } from '../../src/lib/clock.js';
 import { refreshBusinessMetrics } from '../../src/observability/businessMetrics.js';
 import { auth, buildTestApp, createAction, createDealership, createUser, createVehicle, NOW, resetDb, tokenFor } from '../helpers/testApp.js';

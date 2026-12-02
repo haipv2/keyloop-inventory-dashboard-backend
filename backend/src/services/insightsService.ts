@@ -1,6 +1,6 @@
 import { ActionType } from '@prisma/client';
 import { trace } from '@opentelemetry/api';
-import { ageBucket, type AgingService } from '../domain/aging.js';
+import { ageBucket, type AgingService } from './agingService.js';
 import {
   actionEffectiveness,
   evaluateVehicle,
@@ -10,9 +10,9 @@ import {
   tierRank,
   type ActionFact,
   type BenchmarkSet,
-  type InsightsConfig,
   type VehicleInsight,
-} from '../domain/insights.js';
+} from './insightsRules.js';
+import type { InsightsConfig } from '../config/insights.js';
 import { addDays, type LocalDate } from '../lib/dates.js';
 import { NotFoundError } from '../lib/errors.js';
 import type { Metrics } from '../observability/metrics.js';

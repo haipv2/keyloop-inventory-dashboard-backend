@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageBucket, AgingService } from '../../src/domain/aging.js';
+import { ageBucket, AgingService } from '../../src/services/agingService.js';
 import { fixedClock } from '../../src/lib/clock.js';
 import { addDays, daysBetween, isLocalDate, localDateInZone } from '../../src/lib/dates.js';
 

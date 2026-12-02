@@ -191,9 +191,10 @@ dealership's vehicle** · `409` sold vehicle / Idempotency-Key reused for a diff
 backend/
   prisma/schema.prisma, migrations/   data model + SQL migration (incl. append-only trigger, CHECKs, partial unique)
   src/
-    domain/aging.ts                   AgingService — the ONE owner of the aging rule (pure, injectable clock)
-    domain/insights.ts                InsightsService rules — tiers, holding cost, priority, RULE-1…4, effectiveness (pure)
+    config/insights.ts                insights thresholds & weights (tiers, RULE-1…4 cut-offs, priority weights)
     repositories/                     all SQL; every query filtered by dealership_id (tenant isolation lives here)
+    services/agingService.ts          AgingService — the ONE owner of the aging rule (pure, injectable clock)
+    services/insightsRules.ts         insights rule engine — tiers, holding cost, priority, RULE-1…4, effectiveness (pure)
     services/                         Inventory / Insights / Action services (orchestration, transactions, spans)
     routes/v1.ts, schemas/api.ts      HTTP layer + Zod contract (validation, serialisation, OpenAPI)
     plugins/                          auth & tenancy guard, error envelope, request metrics + trace enrichment

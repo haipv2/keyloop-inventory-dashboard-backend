@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { AgingService } from '../domain/aging.js';
+import type { AgingService } from '../services/agingService.js';
 import type { Db } from '../lib/prisma.js';
 import type { Metrics } from './metrics.js';
 

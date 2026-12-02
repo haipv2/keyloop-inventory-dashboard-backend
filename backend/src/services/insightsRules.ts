@@ -1,8 +1,9 @@
 import type { ActionType } from '@prisma/client';
+import type { InsightsConfig } from '../config/insights.js';
 import { daysBetween, type LocalDate } from '../lib/dates.js';
 
 /**
- * InsightsService (§4) — a PURE domain module: no I/O, no clock, no database.
+ * Insights rules (§4) — the pure rule engine behind InsightsService: no I/O, no clock, no database.
  * Inputs are the vehicle facts, its action history, the model benchmarks and "today";
  * every function is deterministic, so each rule is unit-tested with fixed data.
  *
@@ -14,57 +15,6 @@ export const RISK_TIERS = ['FRESH', 'WATCH', 'AT_RISK', 'AGING', 'CRITICAL'] as 
 export type RiskTier = (typeof RISK_TIERS)[number];
 
 export const RULESET_VERSION = '2026.11.1';
-
-export interface PriorityWeights {
-  age: number;
-  holdingCost: number;
-  noAction: number;
-  staleAction: number;
-}
-
-export interface InsightsConfig {
-  agingThresholdDays: number;
-  /** Tier lower bounds (days in stock, inclusive). */
-  watchFromDays: number;
-  atRiskFromDays: number;
-  /** Above this many days a vehicle is CRITICAL. */
-  criticalAfterDays: number;
-  /** I1 early warning: promote to AT_RISK once days > multiplier × model median days-to-sell. */
-  earlyWarningMultiplier: number;
-  /** A benchmark needs at least this many sales to be trusted (§4.3). */
-  minBenchmarkSample: number;
-  /** An action older than this without a sale is "stale" (I3). */
-  staleActionDays: number;
-  /** RULE-1: auction after this many days … */
-  auctionAfterDays: number;
-  /** … when a price reduction was logged at least this many days ago. */
-  auctionAfterReductionDays: number;
-  /** RULE-2: another branch must sell the model at most this fraction of our median (0.7 = ≥30 % faster). */
-  transferMaxRatio: number;
-  /** Holding cost at which the holding-cost priority component saturates. */
-  holdingCostCap: number;
-  /** Holding cost above which the "High holding cost" reason chip is shown. */
-  highHoldingCost: number;
-  weights: PriorityWeights;
-}
-
-export function defaultInsightsConfig(agingThresholdDays = 90): InsightsConfig {
-  return {
-    agingThresholdDays,
-    watchFromDays: 31,
-    atRiskFromDays: 61,
-    criticalAfterDays: 120,
-    earlyWarningMultiplier: 1.5,
-    minBenchmarkSample: 5,
-    staleActionDays: 14,
-    auctionAfterDays: 120,
-    auctionAfterReductionDays: 14,
-    transferMaxRatio: 0.7,
-    holdingCostCap: 3000,
-    highHoldingCost: 1500,
-    weights: { age: 40, holdingCost: 25, noAction: 20, staleAction: 15 },
-  };
-}
 
 // ---------------------------------------------------------------------------------------------
 // Inputs

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   actionEffectiveness,
-  defaultInsightsConfig,
   evaluateVehicle,
   holdingCost,
   median,
@@ -9,7 +8,8 @@ import {
   riskTier,
   type ActionFact,
   type BenchmarkSet,
-} from '../../src/domain/insights.js';
+} from '../../src/services/insightsRules.js';
+import { defaultInsightsConfig } from '../../src/config/insights.js';
 import { addDays } from '../../src/lib/dates.js';
 import { benchmarkSetFor } from '../../src/services/insightsService.js';
 

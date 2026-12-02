@@ -1,7 +1,7 @@
 import type { VehicleStatus } from '@prisma/client';
 import { trace } from '@opentelemetry/api';
-import { ageBucket, type AgingService } from '../domain/aging.js';
-import type { VehicleInsight } from '../domain/insights.js';
+import { ageBucket, type AgingService } from './agingService.js';
+import type { VehicleInsight } from './insightsRules.js';
 import { NotFoundError } from '../lib/errors.js';
 import type { DealershipRepository, DealershipSettings } from '../repositories/dealershipRepository.js';
 import {

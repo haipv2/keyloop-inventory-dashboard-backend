@@ -1,7 +1,7 @@
 import { ActionSource, ActionType, VehicleStatus } from '@prisma/client';
 import { z } from 'zod';
-import { AGE_BUCKETS } from '../domain/aging.js';
-import { RISK_TIERS } from '../domain/insights.js';
+import { AGE_BUCKETS } from '../services/agingService.js';
+import { RISK_TIERS } from '../services/insightsRules.js';
 import { SORT_FIELDS } from '../repositories/vehicleRepository.js';
 
 /**
